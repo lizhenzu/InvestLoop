@@ -99,15 +99,14 @@ public class RecommendationSourceTests
     }
 
     [Fact]
-    public async Task Get_NoToken_ReturnsErrorWithoutRequest()
+    public async Task Get_NoToken_ReadsPublicRepoWithoutAuthorization()
     {
         var (source, handler) = Create(token: "  ");
 
-        var feed = await source.GetAsync(Today, false, CancellationToken.None);
+        await source.GetAsync(Today, false, CancellationToken.None);
 
-        Assert.Equal("추천 읽기 토큰이 설정되지 않았어요", feed.Error);
-        Assert.Empty(feed.Files);
-        Assert.Empty(handler.Requests);
+        Assert.NotEmpty(handler.Requests);
+        Assert.All(handler.Requests, r => Assert.Null(r.Headers.Authorization));
     }
 
     [Fact]

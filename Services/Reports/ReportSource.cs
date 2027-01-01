@@ -101,11 +101,11 @@ public class GitHubReportSource : IReportSource
 
     private async Task<(string? Body, string? Error)> GetAsync(string path, bool raw, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_opt.GitHubToken)) return (null, "리포트 읽기 토큰이 설정되지 않았어요");
-
         var url = $"repos/{Uri.EscapeDataString(_opt.Owner)}/{Uri.EscapeDataString(_opt.Repo)}/contents/{path}?ref={Branch}";
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _opt.GitHubToken);
+        // 공개 저장소는 토큰 없이도 읽는다 (비공개로 바꾸면 Recommendations:GitHubToken 설정)
+        if (!string.IsNullOrWhiteSpace(_opt.GitHubToken))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _opt.GitHubToken);
         request.Headers.UserAgent.ParseAdd("MyAsset");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
         request.Headers.Accept.ParseAdd(raw ? "application/vnd.github.raw" : "application/vnd.github+json");

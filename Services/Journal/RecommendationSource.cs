@@ -71,9 +71,6 @@ public class GitHubRecommendationSource : IRecommendationSource
 
     private async Task<RecommendationFeed> ReadAsync(DateTime today, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_opt.GitHubToken))
-            return Fail(NoTokenError);
-
         try
         {
             string dir = $"repos/{Esc(_opt.Owner)}/{Esc(_opt.Repo)}/contents/{EscPath(_opt.Dir)}";
@@ -126,7 +123,9 @@ public class GitHubRecommendationSource : IRecommendationSource
     private Task<HttpResponseMessage> SendAsync(string relativeUrl, bool raw, CancellationToken ct)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, relativeUrl);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _opt.GitHubToken);
+        // 공개 저장소는 토큰 없이도 읽는다 (비공개로 바꾸면 Recommendations:GitHubToken 설정)
+        if (!string.IsNullOrWhiteSpace(_opt.GitHubToken))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _opt.GitHubToken);
         request.Headers.UserAgent.ParseAdd("MyAsset");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
         request.Headers.Accept.ParseAdd(raw ? "application/vnd.github.raw" : "application/vnd.github+json");
