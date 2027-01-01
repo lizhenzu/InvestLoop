@@ -82,7 +82,7 @@ jobs:
           $dest = "$prov=$($vals.WEBDEPLOY_SITE),computerName=$($vals.WEBDEPLOY_URL),userName=$($vals.WEBDEPLOY_USER),password=$($vals.WEBDEPLOY_PASSWORD),authType=Basic"
           # 한 줄 문자열로 넘긴다 (PowerShell 이 인자를 따옴표로 감싸면 msdeploy 가 읽지 못함)
           $offline = if ($env:APP_OFFLINE -eq 'false') { '' } else { '-enableRule:AppOffline' }
-          $msargs = "-verb:sync -source:$prov=$src -dest:$dest $offline -enableRule:DoNotDeleteRule -allowUntrusted -retryAttempts:3 -verbose"
+          $msargs = "-verb:sync -source:$prov=$src -dest:$dest $offline -enableRule:DoNotDeleteRule -allowUntrusted -retryAttempts:3"
 
           $p = Start-Process -FilePath $msdeploy -ArgumentList $msargs -NoNewWindow -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "msdeploy 실패 (exit $($p.ExitCode))" }
