@@ -7,6 +7,7 @@ public class AppDbContext : DbContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
+    public DbSet<StockCode> StockCodes => Set<StockCode>();
     public DbSet<TradeJournal> TradeJournals => Set<TradeJournal>();
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<PositionPlanChange> PositionPlanChanges => Set<PositionPlanChange>();

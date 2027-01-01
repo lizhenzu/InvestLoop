@@ -96,11 +96,12 @@ namespace MyAsset.Common
             },
             new SiteMenuGroup
             {
-                Key = "ref", Label = "참고", Controllers = new[] { "Reports" },
+                Key = "ref", Label = "참고", Controllers = new[] { "Reports", "StockCodes" },
                 Items = new[]
                 {
                     new SiteMenuItem { Label = "리포트 전체", Controller = "Reports", Action = "Index", Also = new[] { "Show" } },
                     new SiteMenuItem { Label = "투자 원칙", Controller = "Reports", Action = "Principles" },
+                    new SiteMenuItem { Label = "종목 코드 업로드", Controller = "StockCodes", Action = "Index" },
                 }
             },
         };

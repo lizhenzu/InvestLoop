@@ -26,3 +26,39 @@
         recalc();
     })();
 </script>
+<script>
+    // 종목 이름(또는 코드)을 치면 올려 둔 종목 목록에서 찾아 코드까지 채운다
+    (function () {
+        var name = document.getElementById('StockName');
+        var code = document.getElementById('StockCode');
+        var box = document.getElementById('stockHits');
+        if (!name || !code || !box) return;
+        var timer, seq = 0;
+        name.addEventListener('input', function () {
+            clearTimeout(timer);
+            var q = name.value.trim(), my = ++seq;
+            if (!q) { box.replaceChildren(); return; }
+            timer = setTimeout(function () {
+                fetch('/StockCodes/Search?q=' + encodeURIComponent(q))
+                    .then(function (r) { return r.ok ? r.json() : []; })
+                    .then(function (list) {
+                        if (my !== seq) return;
+                        box.replaceChildren.apply(box, list.map(function (s) {
+                            var b = document.createElement('button');
+                            b.type = 'button';
+                            b.className = 'sb-btn s';
+                            b.textContent = s.name + ' ' + s.code + (s.market ? ' · ' + s.market : '');
+                            b.addEventListener('click', function () {
+                                name.value = s.name;
+                                code.value = s.code;
+                                box.replaceChildren();
+                                document.getElementById('Quantity').focus();
+                            });
+                            return b;
+                        }));
+                    })
+                    .catch(function () { });
+            }, 250);
+        });
+    })();
+</script>

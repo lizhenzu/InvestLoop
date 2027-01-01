@@ -43,7 +43,20 @@ string dbStatus = "ok";
 try
 {
     using var scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.EnsureCreated();
+    // EnsureCreated 는 표가 하나라도 있으면 새 표를 만들지 않으므로 나중에 생긴 표는 직접 만든다
+    db.Database.ExecuteSqlRaw(@"
+        IF OBJECT_ID('StockCodes','U') IS NULL
+        CREATE TABLE [StockCodes] (
+            [Code] nvarchar(6) NOT NULL CONSTRAINT [PK_StockCodes] PRIMARY KEY,
+            [StandardCode] nvarchar(20) NULL,
+            [Name] nvarchar(100) NOT NULL,
+            [FullName] nvarchar(150) NULL,
+            [Market] nvarchar(30) NULL,
+            [Kind] nvarchar(30) NULL,
+            [UploadedAt] datetime2 NOT NULL
+        )");
 }
 catch (Exception ex)
 {

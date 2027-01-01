@@ -28,6 +28,7 @@
 <div class="sb-field">
     <label for="StockName">종목 이름</label>
     <input asp-for="StockName" class="sb-input" maxlength="100" autocomplete="off" placeholder="예) 삼성전자" />
+    <div id="stockHits" class="sb-chips" aria-live="polite"></div>
     <span asp-validation-for="StockName" class="sb-err-sm"></span>
 </div>
 

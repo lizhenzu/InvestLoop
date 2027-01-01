@@ -1,0 +1,32 @@
+@model MyAsset.Controllers.StockCodesViewModel
+@{
+    ViewData["Title"] = "종목 코드 업로드";
+    Layout = "_Layout_Home";
+}
+
+<div class="hm-head"><div class="hm-head-text"><h1>종목 코드 업로드</h1></div></div>
+
+@if (Model.Message != null)
+{
+    <p class="hm-card rp-pad" role="status">@Model.Message</p>
+}
+@if (Model.Error != null)
+{
+    <p class="hm-card rp-pad sc-err" role="alert">@Model.Error</p>
+}
+
+<section class="hm-card rp-pad">
+    <p>지금 저장된 종목: <strong>@Model.Count.ToString("N0")개</strong>
+        @if (Model.UploadedAt is { } at)
+        {
+            <span>(@at.ToString("yyyy-MM-dd HH:mm") 업로드)</span>
+        }
+    </p>
+    <form method="post" asp-action="Upload" enctype="multipart/form-data"
+          onsubmit="if (!confirm('기존 종목 코드를 모두 지우고 이 파일로 바꿀까요?')) return false; this.querySelector('button').disabled = true;">
+        <p><input type="file" name="file" accept=".xlsx" required aria-label="전종목 기본정보 엑셀 파일" /></p>
+        <button type="submit" class="sc-btn">기존 것 지우고 업로드</button>
+    </form>
+    <p class="hm-hint">한국거래소(data.krx.co.kr) "전종목 기본정보"를 엑셀(.xlsx)로 내려받아 올려요.
+        종목 코드 목록만 바뀌고 매매 기록은 건드리지 않아요.</p>
+</section>
