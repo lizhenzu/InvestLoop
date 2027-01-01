@@ -37,10 +37,19 @@ MyAsset.Services.Auth.SiteAuth.AddSiteAuth(builder.Services, builder.Configurati
 
 var app = builder.Build();
 
-// 빈 DB 면 모델대로 표를 만든다 (표가 하나라도 있으면 아무것도 바꾸지 않음)
-using (var scope = app.Services.CreateScope())
+// 빈 DB 면 모델대로 표를 만든다 (표가 하나라도 있으면 아무것도 바꾸지 않음).
+// 실패해도 앱은 띄우고 /health 에 오류 종류와 번호만 보여 준다 (접속 정보·메시지는 내보내지 않음)
+string dbStatus = "ok";
+try
 {
+    using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+}
+catch (Exception ex)
+{
+    var root = ex.GetBaseException();
+    dbStatus = root is Microsoft.Data.SqlClient.SqlException sql ? $"SqlException {sql.Number}" : root.GetType().Name;
+    app.Logger.LogError(ex, "DB 준비 실패");
 }
 
 if (!app.Environment.IsDevelopment())
@@ -53,6 +62,7 @@ MyAsset.Services.Auth.SiteAuth.UseSiteAuth(app);
 app.UseAuthorization();
 
 app.MapStaticAssets();
+app.MapGet("/health", () => Results.Text("db: " + dbStatus));
 
 app.MapControllerRoute(
     name: "default",
