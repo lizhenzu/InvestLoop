@@ -1,0 +1,21 @@
+@model MyAsset.Services.Reports.ReportPageViewModel
+@{
+    ViewData["Title"] = Model.Heading;
+    Layout = "_Layout_Home";
+}
+
+<div class="hm-head">
+    <div class="hm-head-text"><h1>@Model.Heading</h1></div>
+    <a class="hm-link" asp-action="Index">목록</a>
+</div>
+
+<article class="hm-card rp-pad rp-body">
+    @if (Model.Document == null)
+    {
+        <p>읽지 못했어요: @Model.Error</p>
+    }
+    else
+    {
+        @Html.Raw(Model.Document.ToHtml())
+    }
+</article>

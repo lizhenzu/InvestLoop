@@ -1,0 +1,125 @@
+@model MyAsset.Models.PortfolioViewModel
+@using MyAsset.Models
+@using MyAsset.Services.Journal
+@{
+    ViewData["Title"] = "포트폴리오";
+    ViewData["ReturnTo"] = "Portfolio";
+    ViewData["RowNumbers"] = true;   // 보유 포지션 표 맨 앞에 번호 칸
+    Layout = "_Layout_Journal";
+
+    var k = Model.Kpis;
+    bool byStocks = k.WeightBasis == PortfolioCalculator.WeightBasisStocks;
+
+    const decimal limit = 20m;   // 비중 한도선 (표는 _JrHoldingTable)
+}
+
+<div class="jr-head">
+    <div>
+        <h1>포트폴리오</h1>
+        <p>@Model.Today.ToString("yyyy-MM-dd") 기준 · 보유 @(Model.Rows.Count)종목</p>
+    </div>
+</div>
+
+<div class="jr-infobar">
+    <div class="jr-info-item">
+        <span>가격 기준 <strong>@(Model.PricesAsOf.HasValue ? JournalFormat.PriceBasis(Model.PricesAsOf) : "갱신 기록 없음")</strong></span>
+        <partial name="_JrRefreshForm" />
+    </div>
+    <div class="jr-info-item">
+        <span>예수금 <strong>@(Model.Cash == null ? "미입력" : JournalFormat.Won(Model.Cash.Amount) + "원")</strong>@(Model.Cash == null ? "" : " · " + JournalFormat.Date(Model.Cash.AsOfDate) + " 입력")</span>
+        <details class="jr-cash-edit">
+            <summary class="jr-btn jr-btn-soft">@(Model.Cash == null ? "입력" : "수정")</summary>
+            <partial name="_JrCashForm" model="Model.Cash" />
+        </details>
+    </div>
+</div>
+
+<partial name="_JrNotices" model="Model" />
+
+@* 1. 지표 6칸 *@
+<div class="jr-kpis">
+    <div>
+        <small>총 평가금액</small>
+        <strong>@JournalFormat.Won(k.TotalValue)</strong>
+        @if (k.NoPriceCount > 0)
+        {
+            <em>가격 없는 종목 @(k.NoPriceCount)개 (평균단가로 평가)</em>
+        }
+        else if (Model.Cash == null)
+        {
+            <em>예수금 제외</em>
+        }
+    </div>
+    <div>
+        <small>평가손익</small>
+        <strong class="@JournalFormat.Tone(k.Unrealized)">@JournalFormat.SignedWon(k.Unrealized)</strong>
+        <em class="@JournalFormat.Tone(k.UnrealizedPct)">@JournalFormat.SignedPct(k.UnrealizedPct)</em>
+    </div>
+    <div>
+        <small>올해 실현손익</small>
+        <strong class="@JournalFormat.Tone(k.RealizedThisYear)">@JournalFormat.SignedWon(k.RealizedThisYear)</strong>
+        <em>@(Model.Today.Year)년 매도분</em>
+    </div>
+    <div>
+        <small>현금 비중</small>
+        @if (k.CashPct.HasValue)
+        {
+            <strong>@JournalFormat.Pct(k.CashPct)</strong>
+        }
+        else
+        {
+            <strong class="jr-muted">예수금 입력 필요</strong>
+        }
+    </div>
+    <div>
+        <small>승률 (매도 기준)</small>
+        <strong>@JournalFormat.Pct(k.WinRate)</strong>
+        <em>이긴 매도 @k.WinSellCount.ToString("N0") / 전체 @k.SellCount.ToString("N0")</em>
+    </div>
+    <div>
+        <small>손익비</small>
+        <strong>@(k.PayoffRatio.HasValue ? k.PayoffRatio.Value.ToString("0.00") + "배" : JournalFormat.None)</strong>
+        <em>이긴 매도 평균 이익 ÷ 진 매도 평균 손실</em>
+    </div>
+</div>
+
+@* 2. 경고 목록 *@
+<section class="jr-card jr-fold" aria-labelledby="jr-warn-h">
+    <details>
+        <summary id="jr-warn-h">
+            <span>경고 <span class="jr-count">@Model.Risks.Count()</span> <span class="jr-count warn">@Model.Cautions.Count()</span> <span class="jr-count info">@Model.Opportunities.Count()</span></span>
+            <span class="jr-fold-hint" aria-hidden="true"></span>
+        </summary>
+        @if (Model.Warnings.Count == 0)
+        {
+            <p class="jr-empty">오늘 경고 없음</p>
+        }
+        else
+        {
+            <ul class="jr-list">
+                @foreach (var w in Model.Warnings)
+                {
+                    <li>
+                        <span class="jr-badge @(w.Level == WarnLevel.Red ? "risk" : w.Level == WarnLevel.Info ? "info" : "warn")">@(w.Level == WarnLevel.Red ? "위험" : w.Level == WarnLevel.Info ? "기회" : "주의")</span>
+                        @if (w.PositionId.HasValue)
+                        {
+                            <a href="@Url.Action("Position", new { id = w.PositionId })">@w.Text</a>
+                        }
+                        else
+                        {
+                            @w.Text
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </details>
+</section>
+
+@* 3. 보유 포지션 전체 표 *@
+<section class="jr-card jr-clip" aria-labelledby="jr-pos-h">
+    <h2 id="jr-pos-h">보유 포지션 <span class="jr-count plain">@Model.Rows.Count</span>
+        <small class="jr-sub">비중 기준: @(byStocks ? "주식 합계 (예수금 미입력)" : "계좌 총액") · 한도선 @limit.ToString("0")%</small>
+    </h2>
+    <partial name="_JrHoldingTable" model="Model" />
+</section>

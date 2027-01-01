@@ -1,0 +1,28 @@
+<script>
+    (function () {
+        function won(n) { return Math.round(n).toLocaleString('ko-KR') + '원'; }
+        function val(id) { var v = parseFloat($('#' + id).val()); return isNaN(v) ? 0 : v; }
+
+        function recalc() {
+            var q = val('Quantity'), p = val('UnitPrice');
+            $('#totalAmount').text(won(q * p));
+
+            var t = val('TargetPrice'), s = val('StopPrice');
+            $('#targetHint').text(p > 0 && t > 0 ? '단가 대비 ' + (((t - p) / p) * 100).toFixed(1) + '%' : '');
+            $('#stopHint').text(p > 0 && s > 0 ? '단가 대비 ' + (((s - p) / p) * 100).toFixed(1) + '%' : '');
+
+            var rr = '';
+            if (p > 0 && t > 0 && s > 0 && $('#tt-buy').is(':checked') && t > p && s < p) {
+                rr = '손익비 1 : ' + ((t - p) / (p - s)).toFixed(1) + ' (잃을 때 1, 벌 때 ' + ((t - p) / (p - s)).toFixed(1) + ')';
+            }
+            $('#rrHint').text(rr);
+        }
+
+        $(document).on('input change', '#Quantity, #UnitPrice, #TargetPrice, #StopPrice, input[name=TradeType]', recalc);
+        $(document).on('click', '#btnToday', function () {
+            $('#TradeDate').val($(this).data('today'));
+        });
+
+        recalc();
+    })();
+</script>

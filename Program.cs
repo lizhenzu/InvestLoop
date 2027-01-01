@@ -1,0 +1,62 @@
+using Microsoft.EntityFrameworkCore;
+using MyAsset.Data;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllersWithViews();
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddScoped<MyAsset.Services.Journal.PositionSyncService>();
+builder.Services.AddHttpClient<MyAsset.Services.Journal.IPriceSource, MyAsset.Services.Journal.NaverPriceSource>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
+});
+builder.Services.AddScoped<MyAsset.Services.Journal.PriceRefreshService>();
+builder.Services.AddScoped<MyAsset.Services.Journal.WatchlistService>();
+// 자동 추천: GitHub 추천 브랜치 읽기 (토큰은 appsettings 의 Recommendations:GitHubToken, git 제외)
+builder.Services.AddMemoryCache();
+builder.Services.Configure<MyAsset.Services.Journal.RecommendationOptions>(builder.Configuration.GetSection("Recommendations"));
+builder.Services.AddHttpClient<MyAsset.Services.Journal.IRecommendationSource, MyAsset.Services.Journal.GitHubRecommendationSource>(client =>
+{
+    client.BaseAddress = new Uri("https://api.github.com/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+builder.Services.AddScoped<MyAsset.Services.Journal.RecommendationService>();
+// 주간 리포트: GitHub main 의 research/ 읽기 (토큰은 추천과 같은 것)
+builder.Services.AddHttpClient<MyAsset.Services.Reports.IReportSource, MyAsset.Services.Reports.GitHubReportSource>(client =>
+{
+    client.BaseAddress = new Uri("https://api.github.com/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+// 홈 "오늘 할 일": 매매일지 경고·추천·직접 할 일을 모아 단계별로 보여 줌
+builder.Services.AddScoped<MyAsset.Services.Home.TodayService>();
+
+// 로그인 (Auth:Password 가 설정돼 있을 때만 켜짐)
+MyAsset.Services.Auth.SiteAuth.AddSiteAuth(builder.Services, builder.Configuration);
+
+var app = builder.Build();
+
+// 빈 DB 면 모델대로 표를 만든다 (표가 하나라도 있으면 아무것도 바꾸지 않음)
+using (var scope = app.Services.CreateScope())
+{
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Home/Error");
+}
+app.UseRouting();
+MyAsset.Services.Auth.SiteAuth.UseSiteAuth(app);
+
+app.UseAuthorization();
+
+app.MapStaticAssets();
+
+app.MapControllerRoute(
+    name: "default",
+    pattern: "{controller=Home}/{action=Index}/{id?}")
+    .WithStaticAssets();
+
+app.Run();

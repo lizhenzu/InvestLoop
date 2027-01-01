@@ -1,0 +1,190 @@
+@model MyAsset.Models.WatchlistViewModel
+@using MyAsset.Models
+@using MyAsset.Services.Journal
+@* 복잡 버전(전체 보기): 기존 관찰 목록 화면 그대로 *@
+
+@* 1. 새 추천 (GitHub 추천 브랜치, 10분 캐시) *@
+@{
+    var inbox = Model.Inbox;
+    var shownStates = new[] { RecState.Pending, RecState.AlreadyWatching, RecState.Error };
+    var fileGroups = inbox == null ? new List<IGrouping<string, RecItem>>()
+        : inbox.Items.Where(i => shownStates.Contains(i.State)).GroupBy(i => i.File).ToList();
+    var handled = inbox == null ? new List<RecItem>()
+        : inbox.Items.Where(i => i.State is RecState.Done or RecState.Replaced).ToList();
+    Quote? QuoteOf(RecItem i) => i.Block.Watch != null && Model.Prices.TryGetValue(i.Block.Watch.StockCode, out var p) && p.Price > 0
+        ? new Quote(p.Price, p.PricedAt, PortfolioCalculator.SourceRefresh) : null;
+}
+<section class="jr-card jr-rec-box" aria-labelledby="jr-rec-h">
+    <div class="jr-rec-top">
+        <h2 id="jr-rec-h">새 추천 @if (inbox?.PendingCount > 0) { <span class="jr-count info">@inbox.PendingCount</span> }</h2>
+        <a class="jr-btn jr-btn-soft" asp-action="Watchlist" asp-route-refresh="true" asp-route-view="full">다시 읽기</a>
+    </div>
+
+    @if (inbox?.Error != null)
+    {
+        <p class="jr-note jr-note-warn" role="alert">추천을 읽지 못했어요: @inbox.Error</p>
+    }
+    else if (inbox == null || inbox.PendingCount == 0)
+    {
+        <p class="jr-empty">@("새 추천 없음" + (inbox?.LastDate is DateTime last ? " · 마지막 추천 " + last.ToString("yyyy-MM-dd") : ""))</p>
+    }
+
+    @* 파일은 최신이 위 (같은 날짜는 번호가 클수록 최신). 블록 0개 파일은 "이번 주 추천 없음" + 요약 *@
+    @foreach (var file in inbox == null ? new List<RecommendationFile>() : RecommendationOrder.NewestFirst(inbox.Files, f => f.Name, f => f.Date).ToList())
+    {
+        var empty = inbox!.EmptyFiles.FirstOrDefault(e => e.File.Name == file.Name);
+        var g = fileGroups.FirstOrDefault(x => x.Key == file.Name);
+        if (empty == null && g == null) { continue; }   // 모두 처리함·대체됨인 파일은 아래 접기에만
+        var summary = empty?.Summary ?? g!.First().Summary;
+        <div class="jr-rec-file">
+            <p class="jr-rec-file-head"><strong>@file.Date.ToString("yyyy-MM-dd") 추천</strong> <span class="jr-muted">@file.Name</span>@if (summary != null) { <span class="jr-rec-summary"> · @summary</span> }</p>
+            @if (empty != null)
+            {
+                <p class="jr-empty">이번 주 추천 없음</p>
+            }
+            else
+            {
+                <div class="jr-watch-grid">
+                    @foreach (var item in g!.Where(i => i.State != RecState.Error))
+                    {
+                        <partial name="_RecCard" model="new RecCard(item, QuoteOf(item))" />
+                    }
+                </div>
+                @foreach (var err in g!.Where(i => i.State == RecState.Error))
+                {
+                    <p class="jr-rec-error">형식 오류 (@(err.Block.StartLine)번째 줄 블록): @err.Note</p>
+                }
+            }
+            <details class="jr-rec-raw">
+                <summary>근거 보기</summary>
+                <pre>@file.Text</pre>
+            </details>
+        </div>
+    }
+
+    @if (handled.Count > 0)
+    {
+        <details class="jr-rec-handled">
+            <summary>처리한 추천 @(handled.Count)개</summary>
+            <ul class="jr-list">
+                @foreach (var h in handled)
+                {
+                    <li>
+                        <strong>@h.Block.Watch!.StockName</strong> <span class="jr-muted">@h.Block.Watch.StockCode · @h.Block.Watch.BasisDate.ToString("yyyy-MM-dd") 기준 · @h.File</span>
+                        · @(h.State == RecState.Done ? "처리함" : "새 추천으로 대체됨")
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+</section>
+
+@* 2. 관찰 중 *@
+<section aria-labelledby="jr-watching-h">
+    <h2 id="jr-watching-h" class="jr-sec-title">관찰 중 <span class="jr-count plain">@Model.Watching.Count / @Watchlist.MaxWatching</span></h2>
+    @if (Model.Watching.Count == 0)
+    {
+        <p class="jr-empty jr-card">관찰 중인 종목이 없어요.</p>
+    }
+    <div class="jr-watch-grid">
+        @foreach (var c in Model.Watching)
+        {
+            <partial name="_WatchCard" model="c" />
+        }
+    </div>
+</section>
+
+@* 3. 매수됨 *@
+<section aria-labelledby="jr-bought-h">
+    <h2 id="jr-bought-h" class="jr-sec-title">매수됨 <span class="jr-count plain">@Model.Bought.Count</span></h2>
+    @if (Model.Bought.Count == 0)
+    {
+        <p class="jr-empty jr-card">관찰 목록에서 산 종목이 없어요.</p>
+    }
+    <div class="jr-watch-grid">
+        @foreach (var c in Model.Bought)
+        {
+            <partial name="_WatchCard" model="c" />
+        }
+    </div>
+</section>
+
+@* 4. 내림 (접힘) *@
+<section class="jr-card" aria-labelledby="jr-dropped-h">
+    <details class="jr-dropped">
+        <summary id="jr-dropped-h"><h2>내림 <span class="jr-count plain">@Model.Dropped.Count</span></h2></summary>
+        @if (Model.Dropped.Count == 0)
+        {
+            <p class="jr-empty">내린 종목이 없어요.</p>
+        }
+        else
+        {
+            <ul class="jr-list">
+                @foreach (var c in Model.Dropped)
+                {
+                    <li>
+                        <strong>@c.W.StockName</strong> <span class="jr-muted">@c.W.StockCode</span>
+                        · @(c.W.CreatedAt.ToString("yy.MM.dd")) ~ @(c.W.ClosedAt?.ToString("yy.MM.dd"))
+                        · @c.W.CloseReason
+                    </li>
+                }
+            </ul>
+        }
+    </details>
+</section>
+
+@* 5. 붙여 넣기 등록 (수동 예비용, 접어 둠) *@
+<section class="jr-card" id="jr-reg" aria-labelledby="jr-reg-h">
+    <details class="jr-reg-details" open="@(Model.Preview != null || Model.Text.Length > 0)">
+    <summary id="jr-reg-h"><h2>붙여 넣어 등록 <small class="jr-sub">추천 방 답을 직접 붙여 넣을 때</small></h2></summary>
+    <form method="post" asp-action="WatchlistPreview" asp-fragment="jr-reg" class="jr-watch-form">
+        <label class="visually-hidden" for="jr-watch-text">등록용 블록</label>
+        <textarea id="jr-watch-text" name="text" class="jr-input jr-watch-text" rows="@(Model.Preview == null ? 8 : 5)" maxlength="@WatchlistViewModel.MaxTextLength"
+                  placeholder="추천 방 답에서 [관찰목록] ~ [끝] 블록을 붙여 넣으세요. 답 전체를 붙여도 블록만 읽어요.">@Model.Text</textarea>
+        <div class="jr-form-acts">
+            <button type="submit" class="jr-btn jr-btn-soft">미리보기</button>
+            @if (Model.CanRegister)
+            {
+                <button type="submit" class="jr-btn" formaction="@Url.Action("WatchlistRegister")">등록</button>
+            }
+        </div>
+    </form>
+
+    @if (Model.Preview != null && Model.Preview.Count > 0)
+    {
+        <div class="jr-table-wrap jr-preview">
+            <table class="jr-table">
+                <thead>
+                    <tr><th class="l">종목</th><th>점수</th><th>차수</th><th>손절가</th><th class="c">상태</th><th class="l">오류 · 경고</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.Preview)
+                    {
+                        bool dup = r.Errors.Any(e => e.Contains(WatchlistService.DuplicateMessage));
+                        string state = r.Watch != null ? "정상" : dup ? "이미 있음" : "오류";
+                        var name = r.Watch != null ? $"{r.Watch.StockName} ({r.Watch.StockCode})" : $"{r.StartLine}번째 줄 블록";
+                        <tr>
+                            <td class="l">@name</td>
+                            <td>@(r.Watch != null ? $"{r.Watch.Score} · {WatchlistRules.GradeLabel(r.Watch.Score)}" : JournalFormat.None)</td>
+                            <td>@(r.Watch != null ? r.Watch.Tranches.Count + "개" : JournalFormat.None)</td>
+                            <td>@(r.Watch?.StopPrice is decimal sp ? JournalFormat.Won(sp) : JournalFormat.None)</td>
+                            <td class="c"><span class="jr-plan @(state == "정상" ? "ok" : state == "오류" ? "err" : "draft")">@state</span></td>
+                            <td class="l jr-wrap">
+                                @foreach (var e in r.Errors)
+                                {
+                                    <div class="jr-risk-tx">@e</div>
+                                }
+                                @foreach (var wn in r.Warnings)
+                                {
+                                    <div class="jr-muted">⚠ @wn</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="jr-guide-small">"정상"인 블록만 등록돼요. 이미 산 종목은 등록과 동시에 매수됨으로 연결돼요.</p>
+    }
+    </details>
+</section>

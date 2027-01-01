@@ -1,0 +1,95 @@
+name: Publish to SmarterASP
+
+# 버튼(Run workflow)을 누를 때만 실행. push 자동 게시 없음.
+on:
+  workflow_dispatch:
+    inputs:
+      app_offline:
+        description: 'AppOffline 규칙 사용 (잠긴 dll 방지). 서버 오류가 나면 끄고 시도'
+        type: boolean
+        default: true
+      provider:
+        description: 'Web Deploy 방식 (contentPath 가 거부되면 iisApp)'
+        type: choice
+        options:
+          - iisApp
+          - contentPath
+        default: iisApp
+
+concurrency:
+  group: publish-smarterasp
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Test
+        shell: pwsh
+        run: dotnet test MyAsset.Tests/MyAsset.Tests.csproj -c Release
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          dotnet publish MyAsset.csproj -c Release -o publish
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish 실패" }
+          # 서버의 appsettings.Production.json 은 덮지 않는다
+          Get-ChildItem publish -Filter 'appsettings.Production.json' -ErrorAction SilentlyContinue | Remove-Item -Force
+
+      - name: Install Web Deploy
+        shell: pwsh
+        run: |
+          $msdeploy = "${env:ProgramFiles}\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+          if (-not (Test-Path $msdeploy)) {
+            choco install webdeploy -y
+            if ($LASTEXITCODE -ne 0) { throw "webdeploy 설치 실패" }
+          }
+
+      - name: Deploy (msdeploy)
+        shell: pwsh
+        env:
+          WEBDEPLOY_URL: ${{ secrets.WEBDEPLOY_URL }}
+          WEBDEPLOY_SITE: ${{ secrets.WEBDEPLOY_SITE }}
+          WEBDEPLOY_USER: ${{ secrets.WEBDEPLOY_USER }}
+          WEBDEPLOY_PASSWORD: ${{ secrets.WEBDEPLOY_PASSWORD }}
+          APP_OFFLINE: ${{ inputs.app_offline }}
+          PROVIDER: ${{ inputs.provider }}
+        run: |
+          $vals = @{}
+          foreach ($n in 'WEBDEPLOY_URL','WEBDEPLOY_SITE','WEBDEPLOY_USER','WEBDEPLOY_PASSWORD') {
+            $v = [Environment]::GetEnvironmentVariable($n)
+            if ($null -ne $v) { $v = $v.Trim() }
+            if ([string]::IsNullOrEmpty($v)) { throw "Secret $n 값이 비어 있습니다." }
+            $vals[$n] = $v
+          }
+
+          $msdeploy = "${env:ProgramFiles}\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+          if (-not (Test-Path $msdeploy)) { throw "msdeploy.exe 를 찾을 수 없습니다." }
+
+          # 진단: 값은 노출하지 않고 길이/형태만 출력
+          Write-Host "URL 길이=$($vals.WEBDEPLOY_URL.Length) (https:// 시작: $($vals.WEBDEPLOY_URL.StartsWith('https://')), :8172 포함: $($vals.WEBDEPLOY_URL.Contains(':8172')), site= 포함: $($vals.WEBDEPLOY_URL.Contains('site=')))"
+          Write-Host "SITE 길이=$($vals.WEBDEPLOY_SITE.Length), USER 길이=$($vals.WEBDEPLOY_USER.Length), SITE 가 USER 로 시작: $($vals.WEBDEPLOY_SITE.StartsWith($vals.WEBDEPLOY_USER)), URL 이 SITE 를 포함: $($vals.WEBDEPLOY_URL.EndsWith($vals.WEBDEPLOY_SITE)), SITE 에 공백: $($vals.WEBDEPLOY_SITE -match '\s')"
+
+          $src  = (Resolve-Path publish).Path
+          $prov = if ($env:PROVIDER -eq 'contentPath') { 'contentPath' } else { 'iisApp' }
+          $dest = "$prov=$($vals.WEBDEPLOY_SITE),computerName=$($vals.WEBDEPLOY_URL),userName=$($vals.WEBDEPLOY_USER),password=$($vals.WEBDEPLOY_PASSWORD),authType=Basic"
+          # 한 줄 문자열로 넘긴다 (PowerShell 이 인자를 따옴표로 감싸면 msdeploy 가 읽지 못함)
+          $offline = if ($env:APP_OFFLINE -eq 'false') { '' } else { '-enableRule:AppOffline' }
+          $msargs = "-verb:sync -source:$prov=$src -dest:$dest $offline -enableRule:DoNotDeleteRule -allowUntrusted -retryAttempts:3 -verbose"
+
+          $p = Start-Process -FilePath $msdeploy -ArgumentList $msargs -NoNewWindow -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msdeploy 실패 (exit $($p.ExitCode))" }
+
+      - name: Deployed version
+        shell: pwsh
+        run: |
+          $sha = git rev-parse --short HEAD
+          Write-Host "게시 완료: $sha"
+          "### 게시 완료: ``$sha``" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY

@@ -1,0 +1,9 @@
+@model MyAsset.Models.CashBalance?
+@* 예수금 입력 (새 행으로 저장). ViewData["ReturnTo"] 화면으로 돌아옴 *@
+<form method="post" asp-action="SaveCash" class="jr-inline-form jr-cash-form">
+    <input type="hidden" name="returnTo" value="@ViewData["ReturnTo"]" />
+    <label class="visually-hidden" for="jr-cash-@ViewData["ReturnTo"]">예수금(원)</label>
+    <input id="jr-cash-@ViewData["ReturnTo"]" name="amount" type="number" min="0" max="999999999999" step="1" inputmode="numeric"
+           class="jr-input" placeholder="예수금(원)" value="@(Model?.Amount.ToString("0"))" required />
+    <button type="submit" class="jr-btn jr-btn-soft">저장</button>
+</form>

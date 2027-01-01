@@ -1,0 +1,41 @@
+@* 섹션 탭: 같은 섹션의 화면들을 알약 모양 탭으로 오간다 (2026-10-11 UX 통일).
+   메모 3종, 종목 분석 3종, 종목 찾기 4종, 데이터 관리 2종처럼 비슷한 화면을 여기서 하나로 묶는다.
+   화면에서 ViewData["HideSectionTabs"] = true 로 숨길 수 있다. *@
+@{
+    var stCtrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var stAct = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var stGroup = MyAsset.Common.SiteMenu.FindGroup(stCtrl, stAct);
+    var stTabs = stGroup?.Items.Where(i => i.Tab).ToList() ?? new List<MyAsset.Common.SiteMenuItem>();
+    var stCur = stGroup?.Current(stCtrl, stAct);
+    bool stHide = ViewData["HideSectionTabs"] is bool b && b;
+}
+@if (!stHide && stGroup != null && stTabs.Count > 1)
+{
+    <nav class="ui-tabs" aria-label="@stGroup.Label 화면">
+        @foreach (var t in stTabs)
+        {
+            bool on = stCur == t;
+            <a class="@(on ? "on" : "")" aria-current="@(on ? "page" : null)" asp-controller="@t.Controller" asp-action="@t.Action">@t.Label</a>
+        }
+    </nav>
+    <script>
+        // 휴대폰에서 탭 줄이 가로로 넘칠 때, 지금 화면의 탭이 보이도록 탭 줄만 옆으로 민다 (페이지는 움직이지 않음)
+        // 웹 글꼴이 늦게 들어오면 탭 폭이 바뀌므로 글꼴을 받은 뒤에 한 번 더 맞춘다
+        (function () {
+            var bars = document.querySelectorAll('.ui-tabs');
+            var bar = bars[bars.length - 1];
+            if (!bar) return;
+            function reveal() {
+                var on = bar.querySelector('a.on');
+                if (!on || bar.scrollWidth <= bar.clientWidth) return;
+                var left = on.offsetLeft - bar.offsetLeft;
+                if (left + on.offsetWidth > bar.scrollLeft + bar.clientWidth || left < bar.scrollLeft) {
+                    bar.scrollLeft = Math.max(0, left - (bar.clientWidth - on.offsetWidth) / 2);
+                }
+            }
+            reveal();
+            if (document.fonts && document.fonts.ready) document.fonts.ready.then(reveal);
+            window.addEventListener('load', reveal);
+        })();
+    </script>
+}

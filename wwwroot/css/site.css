@@ -1,0 +1,520 @@
+:root {
+    /* 2026-10-11 UX 통일: 예전 화면 변수 이름은 그대로 두고 값만 사이트 공통 청록 테마(theme.css)로 맞춤 */
+    --bg-body: #F3F6F5;
+    --bg-card: #ffffff;
+    --bg-sidebar: #12312E;
+    --text-primary: #10201E;
+    --text-secondary: #56665F;
+    --accent-pri: #0F766E;
+    --accent-pri-h: #0B5F58;
+    --accent-soft: #E6F4F1;
+    --accent-blue: #2563A8;   /* 하락·손실 파랑 (예전 이름 유지) */
+    --accent-red: #C2372F;    /* 상승·이익 빨강 */
+    --accent-green: #0F766E;
+    --accent-amber: #A3461A;
+    --accent-purple: #5B5BA6;
+    --border-light: #DCE5E2;
+    --shadow-sm: 0 1px 6px rgba(18,49,46,0.06);
+    --shadow-md: 0 1px 6px rgba(18,49,46,0.08);
+    --shadow-lg: 0 2px 10px rgba(18,49,46,0.10);
+    --radius: 8px;
+    --radius-sm: 8px;
+}
+
+html {
+    font-size: 14px;
+    position: relative;
+    min-height: 100%;
+}
+@media (min-width: 768px) {
+    html { font-size: 15px; }
+}
+
+body {
+    background: var(--bg-body);
+    color: var(--text-primary);
+    font-family: "IBM Plex Sans KR", "Malgun Gothic", system-ui, sans-serif;
+    margin-bottom: 60px;
+    -webkit-text-size-adjust: 100%;
+    letter-spacing: -0.01em;
+}
+
+/* 상단바는 theme.css(ui-) 공통 (2026-10-11) */
+
+/* ── Cards ── */
+.stat-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    padding: 1.5rem;
+    transition: box-shadow 0.2s, transform 0.2s;
+    height: 100%;
+}
+.stat-card:hover {
+    box-shadow: var(--shadow-md);
+}
+.stat-card .stat-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+}
+.stat-card .stat-value {
+    font-size: 1.6rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+.stat-card .stat-change {
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-top: 0.4rem;
+}
+.stat-card .stat-change-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    margin-top: 0.3rem;
+    margin-bottom: 0.1rem;
+}
+.stat-card .stat-change-value {
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+}
+
+/* Hero card */
+.hero-card {
+    background: var(--bg-sidebar);
+    border: none;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    color: #fff;
+    padding: 2rem;
+    text-align: center;
+}
+.hero-card .hero-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #BFD8D3;
+    margin-bottom: 0.3rem;
+}
+.hero-card .hero-value {
+    font-size: 2.5rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+}
+.hero-card .hero-change {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-top: 0.5rem;
+}
+.hero-card .change-up { color: #FF9A92; }   /* 어두운 바탕용 상승 빨강 */
+.hero-card .change-down { color: #8DB9EC; } /* 어두운 바탕용 하락 파랑 */
+
+@media (max-width: 575.98px) {
+    .hero-card .hero-value { font-size: 1.8rem; }
+    .hero-card { padding: 1.5rem 1rem; }
+    .stat-card .stat-value { font-size: 1.2rem; }
+    .stat-card { padding: 1rem; }
+}
+
+/* ── Section card ── */
+.section-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+}
+.section-card .section-header {
+    padding: 1rem 1.25rem;
+    font-weight: 700;
+    font-size: 0.95rem;
+    border-bottom: 1px solid var(--border-light);
+    background: #F7FAF9;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.section-card .section-body {
+    padding: 1rem 1.25rem;
+}
+
+/* ── Tables ── */
+.data-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.88rem;
+}
+.data-table thead th {
+    background: #F7FAF9;
+    font-weight: 700;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    padding: 0.75rem 0.8rem;
+    border-bottom: 2px solid var(--border-light);
+    white-space: nowrap;
+}
+.data-table tbody td {
+    padding: 0.7rem 0.8rem;
+    border-bottom: 1px solid #E9EFED;
+    vertical-align: middle;
+}
+.data-table tbody tr:hover {
+    background: #F2F7F5;
+}
+.data-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* ── Badges ── */
+.type-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.6rem;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+.type-badge.loan { background: #FCEDEC; color: var(--accent-red); }
+.type-badge.minus { background: #FBEFE7; color: #A3461A; }
+.type-badge.stock { background: #E6F4F1; color: var(--accent-green); }
+.type-badge.dc { background: #EEEEF8; color: #5B5BA6; }
+
+/* ETF 유형 배지 */
+.etf-type { display:inline-flex; align-items:center; padding:0.15rem 0.55rem; border-radius:20px; font-size:0.72rem; font-weight:700; white-space:nowrap; }
+.etf-type.배당주 { background:#EEEEF8; color:#5B5BA6; }
+.etf-type.커버드콜 { background:#FAEDF3; color:#A33A6B; }
+.etf-type.성장주 { background:#E6F4F1; color:#0F766E; }
+.etf-type.혼합   { background:#FBEFE7; color:#A3461A; }
+.etf-type.채권   { background:#EEF2F1; color:#4A5B57; }
+.etf-type.원자재 { background:#FCEFE8; color:#A9481A; }
+.etf-type.기타   { background:#F3F6F5; color:#7A8A86; }
+
+/* 과세유형 배지 */
+.tax-badge { display:inline-flex; align-items:center; padding:0.15rem 0.55rem; border-radius:20px; font-size:0.7rem; font-weight:700; white-space:nowrap; }
+.tax-badge.free { background:#E6F4F1; color:#0F766E; }   /* 국내주식형: 매매차익 비과세 */
+.tax-badge.taxed { background:#FCEDEC; color:#C2372F; }  /* 기타형: 매매차익 과세 */
+
+/* 계좌구분 배지 */
+.acct-badge { display:inline-flex; align-items:center; padding:0.15rem 0.55rem; border-radius:20px; font-size:0.7rem; font-weight:700; white-space:nowrap; }
+.acct-badge.general { background:#E8F0FA; color:#2563A8; }  /* 일반계좌 */
+.acct-badge.pension { background:#EEEEF8; color:#5B5BA6; }  /* 연금계좌 */
+
+/* 유형별 비중 카드 - 클릭 필터 */
+.type-chart-row { border-radius: 6px; padding: 2px 4px; margin: 0 -4px; transition: background 0.15s; }
+.type-chart-row:hover { background: var(--bg-body); }
+.type-chart-row.active { background: var(--accent-soft); }
+
+/* 메모장 카드 */
+.note-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.note-card-body {
+    padding: 1.1rem 1.2rem;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    flex: 1;
+    min-height: 90px;
+}
+.note-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.2rem;
+    border-top: 1px solid var(--border-light);
+    background: var(--bg-body);
+}
+.note-card-date { font-size: 0.72rem; color: var(--text-secondary); }
+.note-card-body a { color: var(--accent-pri); word-break: break-all; }
+.note-card-body a:hover { text-decoration: underline; }
+
+/* 평가손익 */
+.profit-pos { color: var(--accent-red); font-weight: 700; }   /* 국내 관례: 상승/이익 빨강 */
+.profit-neg { color: var(--accent-blue); font-weight: 700; }  /* 하락/손실 파랑 */
+
+/* 메모에 '매도'/'매수' 포함 시 강조 */
+.memo-sell { color: #A82E27; font-weight: 700; }
+.memo-buy { color: #2563A8; font-weight: 700; }
+/* 메모에 '알림' 포함 시 최우선 강조 (진한 빨간색) */
+.memo-alert { color: #8A2620; font-weight: 800; }
+
+/* 투자 중복군 배지 */
+.overlap-badge {
+    display: inline-block; font-size: 0.7rem; font-weight: 700; cursor: help;
+    color: #8F3F15; background: #FBEFE7; border: 1px solid #F3D2BD; border-radius: 20px;
+    padding: 0.1rem 0.55rem; white-space: nowrap;
+}
+
+/* 비중 막대 */
+.pct-bar {
+    margin-top: 3px;
+    height: 4px;
+    width: 100%;
+    background: var(--border-light);
+    border-radius: 2px;
+    overflow: hidden;
+}
+.pct-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+}
+
+/* ── Buttons ── */
+.btn-app {
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 0.5rem 1rem;
+    border: none;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+.btn-app.primary {
+    background: var(--accent-pri);
+    color: #fff;
+}
+.btn-app.primary:hover {
+    background: var(--accent-pri-h);
+    color: #fff;
+}
+.btn-app.outline {
+    background: #fff;
+    border: 1px solid var(--border-light);
+    color: var(--text-primary);
+}
+.btn-app.outline:hover {
+    background: var(--accent-soft);
+    border-color: #9FD3CA;
+    color: var(--accent-pri-h);
+}
+.btn-app.danger-outline {
+    background: transparent;
+    border: 1px solid #F0B9B5;
+    color: var(--accent-red);
+    font-size: 0.75rem;
+    padding: 0.3rem 0.6rem;
+}
+.btn-app.sm {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.78rem;
+}
+.btn-app.danger-outline:hover {
+    background: #FCEDEC;
+}
+
+/* ── Input card (mobile) ── */
+.input-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    border-left: 4px solid;
+    margin-bottom: 0.75rem;
+    padding: 1rem;
+    box-shadow: var(--shadow-sm);
+}
+.input-card.loan { border-left-color: var(--accent-red); }
+.input-card.minus { border-left-color: var(--accent-amber); }
+.input-card.stock { border-left-color: var(--accent-green); }
+.input-card.dc { border-left-color: #5B5BA6; }
+
+/* ── Form inputs ── */
+.form-control, .form-select {
+    border-radius: var(--radius-sm);
+    border-color: var(--border-light);
+    font-size: 0.9rem;
+}
+.form-control:focus, .form-select:focus {
+    border-color: var(--accent-pri);
+    box-shadow: 0 0 0 3px rgba(15,118,110,0.15);
+}
+
+/* ── Chart containers ── */
+canvas { max-width: 100%; }
+
+/* ── Footer ── */
+.app-footer {
+    background: #F7FAF9;
+    border-top: 1px solid var(--border-light);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+}
+
+/* ── Responsive table ── */
+@media (max-width: 767.98px) {
+    .table-responsive .data-table {
+        font-size: 0.78rem;
+    }
+    .table-responsive .data-table th,
+    .table-responsive .data-table td {
+        padding: 0.5rem 0.4rem;
+        white-space: nowrap;
+    }
+    .row > [class*="col-"] {
+        margin-bottom: 0.75rem;
+    }
+}
+
+/* ── Page header ── */
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+.page-header h1 {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0;
+}
+@media (max-width: 575.98px) {
+    .page-header h1 { font-size: 1.25rem; }
+    .page-header { flex-direction: column; align-items: flex-start; }
+}
+
+/* ── Indicator dots ── */
+.dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+}
+.dot.red { background: var(--accent-red); }
+.dot.green { background: var(--accent-green); }
+.dot.blue { background: var(--accent-blue); }
+
+/* ── Pension (연금) 교육 콘텐츠 ── */
+.pension-hero {
+    background: var(--bg-sidebar);
+    border-radius: var(--radius);
+    padding: 2rem 1.75rem;
+    color: #fff;
+    margin-bottom: 1.75rem;
+}
+.pension-hero h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 0.5rem; }
+body.ui .pension-hero h1 { color: #fff; }   /* theme.css 의 body.ui h1 (진한 글자) 이 어두운 띠 위에서 안 보여서 */
+.pension-hero p { color: #BFD8D3; margin: 0; font-size: 0.92rem; line-height: 1.6; }
+
+.tier-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-left: 5px solid var(--tier-color, var(--accent-blue));
+    border-radius: var(--radius-sm);
+    padding: 1.1rem 1.3rem;
+    box-shadow: var(--shadow-sm);
+    height: 100%;
+}
+.tier-badge {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: var(--tier-color, var(--accent-blue));
+    background: color-mix(in srgb, var(--tier-color, var(--accent-blue)) 12%, white);
+    padding: 0.15rem 0.6rem;
+    border-radius: 20px;
+    margin-bottom: 0.5rem;
+}
+.tier-card h3 { font-size: 1.05rem; font-weight: 800; margin-bottom: 0.35rem; }
+.tier-card p { font-size: 0.85rem; color: var(--text-secondary); margin: 0; line-height: 1.55; }
+
+.pension-link-card {
+    display: block;
+    text-decoration: none;
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    padding: 1.4rem;
+    height: 100%;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.2s;
+}
+.pension-link-card:hover { box-shadow: var(--shadow-lg); border-color: #9FD3CA; }
+.pension-link-card .ic { font-size: 1.8rem; margin-bottom: 0.6rem; display: block; }
+.pension-link-card h4 { font-size: 1rem; font-weight: 800; color: var(--text-primary); margin-bottom: 0.3rem; }
+.pension-link-card p { font-size: 0.8rem; color: var(--text-secondary); margin: 0; line-height: 1.5; }
+
+.check-list { list-style: none; padding: 0; margin: 0; }
+.check-list li {
+    position: relative;
+    padding: 0.45rem 0 0.45rem 1.6rem;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    border-bottom: 1px dashed var(--border-light);
+}
+.check-list li:last-child { border-bottom: none; }
+.check-list li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    top: 0.45rem;
+    color: var(--accent-green);
+    font-weight: 800;
+}
+
+.timeline-stage {
+    border-left: 3px solid var(--border-light);
+    padding: 0 0 1.75rem 1.5rem;
+    position: relative;
+}
+.timeline-stage:last-child { padding-bottom: 0; }
+.timeline-stage::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--stage-color, var(--accent-blue));
+    border: 3px solid var(--bg-card);
+    box-shadow: 0 0 0 1px var(--stage-color, var(--accent-blue));
+}
+.timeline-stage .stage-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--stage-color, var(--accent-blue));
+    letter-spacing: 0.03em;
+}
+.timeline-stage h3 { font-size: 1.15rem; font-weight: 800; margin: 0.15rem 0 0.75rem; }
+
+.pension-disclaimer {
+    background: #FBEFE7;
+    border: 1px solid #F3D2BD;
+    border-radius: var(--radius-sm);
+    padding: 1rem 1.2rem;
+    font-size: 0.82rem;
+    color: #8F3F15;
+    line-height: 1.6;
+}
+.pension-source-box {
+    background: #E8F0FA;
+    border: 1px solid #C9DAF0;
+    border-radius: var(--radius-sm);
+    padding: 0.9rem 1.1rem;
+    font-size: 0.83rem;
+    color: #1D4F87;
+}
+.dot.amber { background: var(--accent-amber); }

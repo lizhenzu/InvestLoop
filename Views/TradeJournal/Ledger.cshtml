@@ -1,0 +1,91 @@
+@model List<MyAsset.Models.TradeJournal>
+
+@{
+    ViewData["Title"] = "체결 장부";
+    Layout = "_Layout_Journal";
+
+    string type = ViewBag.Type as string ?? "";
+    DateTime today = ViewBag.Today;
+    int allCount = ViewBag.AllCount;
+    int buyCount = ViewBag.BuyCount;
+    int sellCount = ViewBag.SellCount;
+    decimal buyTotal = ViewBag.BuyTotal;
+    decimal sellTotal = ViewBag.SellTotal;
+
+    string DayLabel(DateTime d)
+    {
+        int diff = (today - d.Date).Days;
+        string w = "일월화수목금토"[(int)d.DayOfWeek].ToString();
+        string t = d.ToString("yyyy-MM-dd") + " (" + w + ")";
+        return diff == 0 ? "오늘 · " + t : diff == 1 ? "어제 · " + t : t;
+    }
+}
+
+
+<div class="sb-head">
+    <div>
+        <h1>체결 장부</h1>
+        <p>@today.ToString("yyyy-MM-dd") 기준 · 어떤 종목을 언제 얼마에 몇 주 거래했는지 기록해요</p>
+    </div>
+    <div class="sb-acts">
+        <a class="sb-btn" asp-action="Create">+ 매매 기록</a>
+    </div>
+</div>
+
+<div class="sb-sum">
+    <div><small>기록 건수</small><strong>@allCount</strong></div>
+    <div><small>매수 합계 (@(buyCount)건)</small><strong class="sb-up">@buyTotal.ToString("N0")</strong></div>
+    <div><small>매도 합계 (@(sellCount)건)</small><strong class="sb-down">@sellTotal.ToString("N0")</strong></div>
+</div>
+
+<div class="sb-seg">
+    <a class="@(type == "" ? "on" : "")" asp-action="Ledger">전체</a>
+    <a class="@(type == "매수" ? "on" : "")" asp-action="Ledger" asp-route-type="매수">매수</a>
+    <a class="@(type == "매도" ? "on" : "")" asp-action="Ledger" asp-route-type="매도">매도</a>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="sb-card">
+        <div class="sb-empty">
+            @(allCount == 0 ? "아직 기록이 없어요. 오른쪽 위 \"+ 매매 기록\"으로 첫 매매를 남겨 보세요." : "이 구분의 기록이 없어요.")
+        </div>
+    </div>
+}
+else
+{
+    @foreach (var day in Model.GroupBy(j => j.TradeDate.Date))
+    {
+        <section class="sb-led-day">
+            <h2 class="sb-led-dh">@DayLabel(day.Key) <small>@(day.Count())건</small></h2>
+            <div class="sb-led-grid">
+                @foreach (var j in day)
+                {
+                    <article class="sb-led-card">
+                        <div class="hd">
+                            <span class="sb-tag @(j.TradeType == "매도" ? "sell" : "buy")">@j.TradeType</span>
+                            <b class="nm">@j.StockName</b>
+                            <span class="am">@j.Amount.ToString("N0")<small>원</small></span>
+                        </div>
+                        <div class="q">
+                            @j.Quantity.ToString("N0")주 × @j.UnitPrice.ToString("N0")원
+                            @if (!string.IsNullOrEmpty(j.Emotion))
+                            {
+                                <span class="sb-try">@j.Emotion</span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrEmpty(j.Reason))
+                        {
+                            <p class="rs">@j.Reason</p>
+                        }
+                        <div class="acts">
+                            <a class="sb-an-btn" asp-action="Edit" asp-route-id="@j.Id" aria-label="@j.StockName 체결 정보 수정">수정</a>
+                        </div>
+                    </article>
+                }
+            </div>
+        </section>
+    }
+}
+
+<p class="sb-tip">"수정"을 누르면 체결 정보를 고치거나 지울 수 있어요. "거래내역"을 누르면 그 종목의 전체 거래를 새 탭에서 보여줘요.</p>

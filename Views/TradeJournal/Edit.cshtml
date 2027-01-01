@@ -1,0 +1,82 @@
+@model MyAsset.Models.TradeJournal
+
+@{
+    ViewData["Title"] = "매매일지 수정";
+    Layout = "_Layout_Journal";
+}
+
+<a class="sb-back" asp-action="Index">← 매매일지</a>
+
+<div class="sb-head">
+    <div>
+        <h1>매매일지 수정</h1>
+        <p>@Model.StockName · @Model.TradeDate.ToString("yyyy-MM-dd")</p>
+    </div>
+</div>
+
+<form asp-action="Edit" method="post" class="sb-card sb-form">
+    <input type="hidden" asp-for="Id" />
+    <partial name="_Form" model="Model" />
+    <div class="sb-form-acts">
+        <button type="submit" class="sb-btn sb-btn-lg">저장</button>
+        <a class="sb-btn s sb-btn-lg" asp-action="Ledger">취소</a>
+    </div>
+</form>
+
+@{
+    int stockCount = ViewBag.StockCount is int n ? n : 0;
+    string stockName = string.IsNullOrWhiteSpace(Model.StockName) ? "이 종목" : Model.StockName;
+    string dayText = Model.TradeDate.ToString("yyyy-MM-dd") + " " + Model.TradeType;
+}
+
+<section class="ed-del" aria-label="삭제">
+    <h2>삭제</h2>
+    <div class="ed-del-grid">
+        <form asp-action="Delete" method="post" class="ed-del-card" data-confirm="@($"{stockName} {dayText} 거래 1건을 삭제할까요?\n\n되돌릴 수 없어요.")">
+            <input type="hidden" name="id" value="@Model.Id" />
+            <p><b>이 거래만 삭제</b><small>@dayText · @(Model.Quantity.ToString("N0"))주 거래 1건만 지워요. 같은 종목의 다른 거래는 그대로예요.</small></p>
+            <button type="submit" class="sb-btn-danger">이 거래만 삭제</button>
+        </form>
+
+        <form asp-action="DeleteStock" method="post" class="ed-del-card all" data-confirm="@($"{stockName}의 거래 내역 {stockCount:N0}건을 모두 삭제할까요?\n\n종목명과 기록이 함께 사라지고, 되돌릴 수 없어요.")">
+            <input type="hidden" name="code" value="@Model.StockCode" />
+            <input type="hidden" name="returnTo" value="Ledger" />
+            <p><b>이 종목 거래 전체 삭제</b><small>@stockName 의 모든 거래 @(stockCount.ToString("N0"))건을 한꺼번에 지워요.</small></p>
+            <button type="submit" class="sb-btn-danger">@(stockCount.ToString("N0"))건 전체 삭제</button>
+        </form>
+    </div>
+</section>
+
+<section class="ed-reset" aria-label="종목 재설정">
+    <h2>종목 재설정</h2>
+    @if (TempData["TjErr"] is string resetErr)
+    {
+        <div class="sb-stat no"><span>@resetErr</span></div>
+    }
+    @if (TempData["TjMsg"] is string resetMsg)
+    {
+        <div class="sb-stat yes"><span>@resetMsg</span></div>
+    }
+    <form asp-action="ResetStockTrades" method="post" class="ed-reset-card"
+          data-confirm="@($"{stockName}의 거래 내역 {stockCount:N0}건을 모두 지우고, 아래 입력값의 매수 1건으로 다시 만들까요?\n\n되돌릴 수 없어요.")">
+        <input type="hidden" name="id" value="@Model.Id" />
+        <p><b>@stockName 거래를 지우고 다시 시작</b><small>실제 매수 내역과 달라서 처음부터 맞추고 싶을 때 써요. 이 종목의 거래 @(stockCount.ToString("N0"))건을 모두 지우고, 입력한 값으로 매수 1건만 남겨요.</small></p>
+        <div class="ed-reset-fields">
+            <label>매수 일자<input type="date" name="date" class="sb-input" required max="@DateTime.UtcNow.AddHours(9).ToString("yyyy-MM-dd")" value="@Model.TradeDate.ToString("yyyy-MM-dd")" /></label>
+            <label>매수 단가 (원)<input type="number" name="price" class="sb-input" required min="1" step="1" inputmode="numeric" placeholder="예: 52000" /></label>
+            <label>수량 (주)<input type="number" name="qty" class="sb-input" required min="1" step="1" inputmode="numeric" placeholder="예: 10" /></label>
+        </div>
+        <button type="submit" class="sb-btn-danger">전체 삭제 후 새 매수로 재설정</button>
+    </form>
+</section>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+    <script>
+        document.querySelectorAll('.ed-del-card, .ed-reset-card').forEach(function (f) {
+            f.addEventListener('submit', function (e) {
+                if (!window.confirm(f.getAttribute('data-confirm'))) e.preventDefault();
+            });
+        });
+    </script>
+}

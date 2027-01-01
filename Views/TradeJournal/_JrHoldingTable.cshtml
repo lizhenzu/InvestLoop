@@ -1,0 +1,84 @@
+@model MyAsset.Models.PortfolioViewModel
+@using MyAsset.Models
+@using MyAsset.Services.Journal
+@* 보유 포지션 표 (포트폴리오 · 포지션 [보유 중] 탭 공통). ViewData["PlanEmphasis"] = true 면 계획 칸 강조 *@
+@{
+    const decimal limit = 20m;
+    decimal maxWeight = Model.Rows.Select(r => r.WeightPct ?? 0).DefaultIfEmpty(0).Max();
+    decimal scale = Math.Max(30m, Math.Ceiling(maxWeight / 10m) * 10m);
+    string BarPos(decimal v) => (Math.Min(v, scale) / scale * 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    string PlanLabel(string s) => s == Position.PlanConfirmed ? "확인" : s == Position.PlanDraft ? "초안" : "없음";
+    bool planEmphasis = ViewData["PlanEmphasis"] is true;
+    bool rowNumbers = ViewData["RowNumbers"] is true;   // 포트폴리오 화면에서만 번호 칸을 보여 줌
+    int rowNo = 0;
+}
+<div class="jr-table-wrap">
+    <table class="jr-table jr-table-full @(planEmphasis ? "jr-plan-emph" : "")" style="--jr-limit: @BarPos(limit)">
+        <thead>
+            <tr>
+                @if (rowNumbers)
+                {
+                    <th class="c jr-th-no">번호</th>
+                }
+                <th class="l">종목</th>
+                <th class="l jr-th-weight">비중</th>
+                <th>평가금액</th>
+                <th>평균단가</th>
+                <th>현재가 (기준일)</th>
+                <th>평가손익</th>
+                <th>손절가 대비</th>
+                <th>목표가까지</th>
+                <th>보유일</th>
+                <th class="c jr-th-plan">계획</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in Model.Rows)
+            {
+                bool over = r.WeightPct.HasValue && r.Position.MaxWeightPct.HasValue && r.WeightPct > r.Position.MaxWeightPct;
+                bool below = r.ToStopPct <= 0;
+                string href = Url.Action("Position", new { id = r.Position.Id })!;
+                rowNo++;
+                <tr class="jr-row-link @(r.PriceStale ? "jr-row-stale" : "")" data-href="@href">
+                    @if (rowNumbers)
+                    {
+                        <td class="c jr-no">@rowNo</td>
+                    }
+                    <td class="l"><a href="@href">@r.Position.StockName</a></td>
+                    <td class="l">
+                        <span class="jr-cell-bar">
+                            <span class="jr-bar-track"><span class="jr-bar @(over ? "over" : "")" style="width: @BarPos(r.WeightPct ?? 0)"></span></span>
+                            <span class="@(over ? "jr-risk-tx" : "")">@JournalFormat.Pct(r.WeightPct)</span>
+                        </span>
+                    </td>
+                    <td>@JournalFormat.Won(r.MarketValue)</td>
+                    <td>@JournalFormat.Won(r.AvgPrice)</td>
+                    <td>
+                        @JournalFormat.Won(r.Quote?.Price)
+                        <small class="jr-muted">@JournalFormat.Date(r.Quote?.AsOf)@(r.Quote?.Source == PortfolioCalculator.SourceFill ? " 체결" : "")</small>
+                        @if (r.PriceStale)
+                        {
+                            <small class="jr-stale">가격 오래됨</small>
+                        }
+                    </td>
+                    <td class="@JournalFormat.Tone(r.UnrealizedPct)">@JournalFormat.SignedPct(r.UnrealizedPct)</td>
+                    <td class="@(below ? "jr-cell-risk" : "")">@JournalFormat.SignedPct(r.ToStopPct)</td>
+                    <td>@JournalFormat.SignedPct(r.ToTargetPct)</td>
+                    <td>@(r.DaysHeld)일</td>
+                    <td class="c"><span class="jr-plan @(r.Position.PlanStatus == Position.PlanDraft ? "draft" : r.Position.PlanStatus == Position.PlanConfirmed ? "ok" : "")">@PlanLabel(r.Position.PlanStatus)</span></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+<script>
+    // 행 아무 곳이나 누르면 포지션 상세로 (종목명 링크와 같은 곳)
+    document.querySelectorAll('tr.jr-row-link').forEach(function (tr) {
+        if (tr.dataset.bound) return;
+        tr.dataset.bound = '1';
+        tr.addEventListener('click', function (e) {
+            if (e.target.closest('a, button, input, summary')) return;
+            location.href = tr.dataset.href;
+        });
+    });
+</script>

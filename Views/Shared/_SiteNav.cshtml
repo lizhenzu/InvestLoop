@@ -1,0 +1,103 @@
+@* 사이트 공통 상단바 + 서랍 메뉴 (2026-10-11 UX 통일). 모든 레이아웃이 같이 쓴다.
+   메뉴 정의는 Common/SiteMenu.cs 한 곳에 있다. *@
+@{
+    var navCtrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var navAct = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var navGroup = MyAsset.Common.SiteMenu.FindGroup(navCtrl, navAct);
+    var navItem = navGroup?.Current(navCtrl, navAct);
+    var navTitle = ViewData["Title"]?.ToString();
+    bool navIsHome = navGroup?.Key == "home";
+    bool navIsCreate = string.Equals(navCtrl, "TradeJournal", StringComparison.OrdinalIgnoreCase)
+                       && string.Equals(navAct, "Create", StringComparison.OrdinalIgnoreCase);
+    // 상단바 경로: 섹션 이름 / 화면 이름 (화면 이름이 섹션 이름과 같으면 생략)
+    string? navPage = !string.IsNullOrWhiteSpace(navTitle) ? navTitle : navItem?.Label;
+    if (navGroup != null && string.Equals(navPage, navGroup.Label, StringComparison.Ordinal)) { navPage = null; }
+    var navFirst = navGroup?.Items.FirstOrDefault();
+}
+<header class="ui-topbar">
+    <div class="ui-topbar-in">
+        <button type="button" class="ui-menu-btn" id="ui-menu-open" aria-haspopup="dialog" aria-controls="ui-menu" aria-expanded="false" aria-label="메뉴 열기">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            <span class="ui-menu-btn-label">메뉴</span>
+        </button>
+        <a class="ui-brand" asp-controller="Home" asp-action="Index"><span>Invest</span>Loop</a>
+        <div class="ui-where">
+            @if (navGroup != null && !navIsHome && navFirst != null)
+            {
+                <span class="ui-where-sep" aria-hidden="true">/</span>
+                <a asp-controller="@navFirst.Controller" asp-action="@navFirst.Action">@navGroup.Label</a>
+                if (!string.IsNullOrWhiteSpace(navPage))
+                {
+                    <span class="ui-where-sep grp-sep" aria-hidden="true">/</span>
+                    <span class="pg">@navPage</span>
+                }
+            }
+        </div>
+        <a class="ui-add @(navIsCreate ? "on" : "")" asp-controller="TradeJournal" asp-action="Create">+ 체결<span class="ui-add-long"> 입력</span></a>
+    </div>
+</header>
+
+@* <dialog> 라서 Esc·바깥 누름으로 닫히고, 열려 있는 동안 포커스가 메뉴 안에 머문다 *@
+<dialog class="ui-drawer" id="ui-menu" aria-label="전체 메뉴">
+    <nav class="ui-drawer-in" aria-label="전체 메뉴">
+        <div class="ui-drawer-head">
+            <span class="ui-drawer-brand"><span>Invest</span>Loop</span>
+            <form method="dialog">
+                <button type="submit" class="ui-drawer-close" aria-label="메뉴 닫기">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+            </form>
+        </div>
+        <a class="ui-drawer-add" asp-controller="TradeJournal" asp-action="Create">+ 체결 입력</a>
+        <a class="ui-mi home @(navIsHome ? "on" : "")" aria-current="@(navIsHome ? "page" : null)" asp-controller="Home" asp-action="Index">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /></svg>
+            <span>이번 주 흐름 (홈)</span>
+        </a>
+
+        @foreach (var g in MyAsset.Common.SiteMenu.Groups.Where(x => x.Key != "home"))
+        {
+            bool gOn = navGroup != null && navGroup.Key == g.Key;
+            <details class="ui-mgrp @(gOn ? "on" : "")" open="@gOn">
+                <summary>@g.Label</summary>
+                <div class="ui-mgrp-body">
+                    @foreach (var it in g.Items)
+                    {
+                        bool iOn = gOn && navItem == it;
+                        <a class="ui-mi @(iOn ? "on" : "")" aria-current="@(iOn ? "page" : null)" asp-controller="@it.Controller" asp-action="@it.Action">
+                            @it.Label
+                            @if (!string.IsNullOrEmpty(it.Sub))
+                            {
+                                <small>@it.Sub</small>
+                            }
+                        </a>
+                    }
+                </div>
+            </details>
+        }
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <form method="post" asp-controller="Account" asp-action="Logout">
+                <button type="submit" class="ui-mi btn btn-link">로그아웃</button>
+            </form>
+        }
+    </nav>
+</dialog>
+<script>
+    // 서랍 메뉴 열기·닫기 (바깥 어두운 부분을 누르면 닫힘, Esc 는 <dialog> 기본 동작)
+    (function () {
+        var menu = document.getElementById('ui-menu');
+        var open = document.getElementById('ui-menu-open');
+        if (!menu || !open || typeof menu.showModal !== 'function') return;
+        open.addEventListener('click', function () {
+            menu.showModal();
+            open.setAttribute('aria-expanded', 'true');
+        });
+        menu.addEventListener('close', function () {
+            open.setAttribute('aria-expanded', 'false');
+            open.focus();
+        });
+        menu.addEventListener('click', function (e) {
+            if (e.target === menu) menu.close();
+        });
+    })();
+</script>

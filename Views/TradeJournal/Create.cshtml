@@ -1,0 +1,27 @@
+@model MyAsset.Models.TradeJournal
+
+@{
+    ViewData["Title"] = "매매일지 쓰기";
+    Layout = "_Layout_Journal";
+}
+
+<a class="sb-back" asp-action="Index">← 매매일지</a>
+
+<div class="sb-head">
+    <div>
+        <h1>매매일지 쓰기</h1>
+        <p>어떤 종목을 언제, 얼마에, 몇 주 사고팔았는지 남겨요.</p>
+    </div>
+</div>
+
+<form asp-action="Create" method="post" class="sb-card sb-form">
+    <partial name="_Form" model="Model" />
+    <div class="sb-form-acts">
+        <button type="submit" class="sb-btn sb-btn-lg">저장</button>
+        <a class="sb-btn s sb-btn-lg" asp-action="Ledger">취소</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+}

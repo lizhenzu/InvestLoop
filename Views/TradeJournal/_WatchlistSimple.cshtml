@@ -1,0 +1,163 @@
+@model MyAsset.Models.WatchlistViewModel
+@using MyAsset.Models
+@using MyAsset.Services.Journal
+@* 간단 버전: 종목 한 줄씩. 새 추천 / 관찰 중 / 매수됨만. 분할 표·손절 조건·내림·붙여넣기는 [자세히]에서 *@
+@{
+    var inbox = Model.Inbox;
+    var pending = inbox == null ? new List<RecItem>() : inbox.Items.Where(i => i.State == RecState.Pending).ToList();
+    Quote? QuoteOf(RecItem i) => i.Block.Watch != null && Model.Prices.TryGetValue(i.Block.Watch.StockCode, out var p) && p.Price > 0
+        ? new Quote(p.Price, p.PricedAt, PortfolioCalculator.SourceRefresh) : null;
+}
+
+<section class="jr-card ws-sec" aria-labelledby="ws-rec-h">
+    <div class="ws-sec-head">
+        <h2 id="ws-rec-h">새 추천 @if (pending.Count > 0) { <span class="jr-count info">@pending.Count</span> }</h2>
+        <a class="jr-btn jr-btn-soft jr-btn-sm" asp-action="Watchlist" asp-route-refresh="true" asp-route-view="simple">다시 읽기</a>
+    </div>
+    @if (inbox?.Error != null)
+    {
+        <p class="jr-note jr-note-warn" role="alert">추천을 읽지 못했어요: @inbox.Error</p>
+    }
+    else if (pending.Count == 0)
+    {
+        <p class="jr-empty">@("새 추천 없음" + (inbox?.LastDate is DateTime last ? " · 마지막 추천 " + last.ToString("yyyy-MM-dd") : ""))</p>
+    }
+    @foreach (var item in pending)
+    {
+        var w = item.Block.Watch!;
+        var q = QuoteOf(item);
+        var first = w.Tranches.OrderBy(t => t.Seq).FirstOrDefault();
+        string formId = $"ws-{item.File}-{w.StockCode}".Replace(".", "-");
+        <div class="ws-row">
+            <div class="ws-main">
+                <b>@w.StockName</b> <small class="jr-sub">@w.StockCode</small>
+                <span class="ws-score">@w.Score<small>/25</small></span>
+                <span class="jr-badge @(w.Score >= WatchlistRules.BuyScore ? "info" : "risk")">@WatchlistRules.GradeLabel(w.Score)</span>
+                <p class="ws-sub">
+                    @if (first != null) { <text>1차 @JournalFormat.Won(first.Price)원</text> }
+                    @if (q != null) { <text> · 현재가 @JournalFormat.Won(q.Price)원</text> }
+                    @if (item.Holding) { <text> · 보유 중</text> }
+                </p>
+                @foreach (var gap in WatchlistRules.StopGapWarnings(w.Tranches.Select(t => ((int)t.Seq, t.Price)), w.StopPrice))
+                {
+                    <p class="ws-sub jr-risk-tx">@gap</p>
+                }
+            </div>
+            <div class="ws-acts">
+                <form method="post" asp-action="RecommendAccept" class="jr-inline-form">
+                    <input type="hidden" name="file" value="@item.File" />
+                    <input type="hidden" name="code" value="@w.StockCode" />
+                    <button type="submit" class="jr-btn jr-btn-sm">관찰 시작</button>
+                </form>
+                <details class="jr-watch-drop ws-hold">
+                    <summary class="jr-btn jr-btn-soft jr-btn-sm">보류</summary>
+                    <form method="post" asp-action="RecommendHold" class="jr-inline-form">
+                        <input type="hidden" name="file" value="@item.File" />
+                        <input type="hidden" name="code" value="@w.StockCode" />
+                        <label class="visually-hidden" for="@formId">보류 사유</label>
+                        <input id="@formId" name="reason" class="jr-input" maxlength="200" required placeholder="보류 사유" />
+                        <button type="submit" class="jr-btn jr-btn-sm">보류하기</button>
+                    </form>
+                </details>
+            </div>
+        </div>
+    }
+</section>
+
+<section class="jr-card ws-sec" aria-labelledby="ws-watch-h">
+    <div class="ws-sec-head">
+        <h2 id="ws-watch-h">관찰 중 <span class="jr-count plain">@Model.Watching.Count / @Watchlist.MaxWatching</span></h2>
+    </div>
+    @if (Model.Watching.Count == 0)
+    {
+        <p class="jr-empty">관찰 중인 종목이 없어요.</p>
+    }
+    @foreach (var c in Model.Watching)
+    {
+        var w = c.W;
+        var q = c.Quote;
+        var next = w.Tranches.Where(t => t.DoneAt == null).OrderBy(t => t.Seq).FirstOrDefault();
+        // 가장 최근에 [샀음]으로 표시한 차수 = 실수로 눌렀을 때 되돌릴 대상
+        var lastDone = w.Tranches.Where(t => t.DoneAt != null).OrderByDescending(t => t.Seq).FirstOrDefault();
+        bool canUndo = lastDone != null && WatchlistRules.CanUndoTrancheDone(w, lastDone).Ok;
+        bool reached = q != null && w.Tranches.Any(t => t.DoneAt == null && q.Price <= t.Price);
+        <div class="ws-row@(reached ? " hit" : "")">
+            <div class="ws-main">
+                <b>@w.StockName</b> <small class="jr-sub">@w.StockCode</small>
+                <span class="ws-score">@w.Score<small>/25</small></span>
+                <span class="jr-badge @(w.Score >= WatchlistRules.BuyScore ? "info" : "risk")">@WatchlistRules.GradeLabel(w.Score)</span>
+                @if (reached) { <span class="jr-badge info">도달</span> }
+                <p class="ws-sub">
+                    현재가 @(q != null ? JournalFormat.Won(q.Price) + "원" : "–")
+                    @if (next != null)
+                    {
+                        <text> · 다음 @(next.Seq)차 @JournalFormat.Won(next.Price)원</text>
+                        @if (q is { Price: > 0 }) { <text> (@JournalFormat.SignedPct((next.Price / q.Price - 1) * 100))</text> }
+                    }
+                    else
+                    {
+                        <text> · 남은 차수 없음</text>
+                    }
+                    @if (lastDone != null)
+                    {
+                        <text> · 샀음 표시: @string.Join(", ", w.Tranches.Where(t => t.DoneAt != null).OrderBy(t => t.Seq).Select(t => t.Seq + "차"))</text>
+                    }
+                </p>
+                @foreach (var gap in WatchlistRules.StopGapWarnings(w.Tranches.Where(t => t.DoneAt == null).Select(t => ((int)t.Seq, t.Price)), WatchlistRules.StopView(w, c.Linked).Main))
+                {
+                    <p class="ws-sub jr-risk-tx">@gap</p>
+                }
+            </div>
+            @if (next != null || canUndo)
+            {
+                <div class="ws-acts">
+                    @if (next != null)
+                    {
+                        <form method="post" asp-action="WatchlistTrancheDone" class="jr-inline-form">
+                            <input type="hidden" name="trancheId" value="@next.Id" />
+                            <button type="submit" class="jr-btn jr-btn-soft jr-btn-sm">@(next.Seq)차 샀음</button>
+                        </form>
+                    }
+                    @if (canUndo)
+                    {
+                        <form method="post" asp-action="WatchlistTrancheUndo" class="jr-inline-form">
+                            <input type="hidden" name="trancheId" value="@lastDone!.Id" />
+                            <button type="submit" class="jr-btn jr-btn-ghost jr-btn-sm" title="실수로 눌렀다면 샀음 표시를 지워요 (매매 기록은 그대로)">@(lastDone.Seq)차 되돌리기</button>
+                        </form>
+                    }
+                </div>
+            }
+        </div>
+    }
+</section>
+
+<section class="jr-card ws-sec" aria-labelledby="ws-bought-h">
+    <div class="ws-sec-head">
+        <h2 id="ws-bought-h">매수됨 <span class="jr-count plain">@Model.Bought.Count</span></h2>
+    </div>
+    @if (Model.Bought.Count == 0)
+    {
+        <p class="jr-empty">관찰 목록에서 산 종목이 없어요.</p>
+    }
+    @foreach (var c in Model.Bought)
+    {
+        var w = c.W;
+        <div class="ws-row">
+            <div class="ws-main">
+                <b>@w.StockName</b> <small class="jr-sub">@w.StockCode</small>
+                <p class="ws-sub">
+                    첫 매수 @JournalFormat.Won(w.FirstBuyPrice)원
+                    @if (w.DeviationPct.HasValue) { <text> · 1차 계획 대비 @JournalFormat.SignedPct(w.DeviationPct.Value)</text> }
+                </p>
+            </div>
+            @if (c.Linked != null)
+            {
+                <div class="ws-acts">
+                    <a class="jr-btn jr-btn-soft jr-btn-sm" asp-action="Position" asp-route-id="@c.Linked.Id">포지션 →</a>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+<p class="jr-guide-small">분할 매수 표, 손절 조건, 내린 종목, 붙여 넣어 등록은 위의 <a asp-action="Watchlist" asp-route-view="full">자세히</a>에서 볼 수 있어요.</p>

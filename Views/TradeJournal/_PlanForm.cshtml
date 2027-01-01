@@ -1,0 +1,59 @@
+@model MyAsset.Models.PositionDetailViewModel
+@using MyAsset.Services.Journal
+@* 계획 수정 폼. 실패하고 돌아오면 Model.Input(입력값)을 그대로 채움 *@
+@{
+    var p = Model.Position;
+    var i = Model.Input;
+    string? thesis = i != null ? i.Thesis : p.Thesis;
+    string? lynch = i != null ? i.LynchType : p.LynchType;
+    byte? score = i != null ? i.Score : p.Score;
+    decimal? stop = i != null ? i.StopPrice : p.StopPrice;
+    decimal? target = i != null ? i.TargetPrice : p.TargetPrice;
+    decimal? maxWeight = i != null ? i.MaxWeightPct : p.MaxWeightPct;
+    string? addCond = i != null ? i.AddCondition : p.AddCondition;
+    string? note = i?.Note;
+    string Num(decimal? v) => v?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+}
+<form method="post" asp-action="EditPlan" asp-route-id="@p.Id" class="jr-plan-form">
+    <div class="jr-field jr-field-wide">
+        <label for="pf-thesis">투자 논리</label>
+        <textarea id="pf-thesis" name="Thesis" maxlength="500" rows="3" class="jr-input" placeholder="왜 이 종목을 들고 있는지 한 문장이라도 적어 주세요">@thesis</textarea>
+    </div>
+    <div class="jr-field">
+        <label for="pf-lynch">린치 유형</label>
+        <select id="pf-lynch" name="LynchType" class="jr-input">
+            <option value="">고르지 않음</option>
+            @foreach (var t in PlanRules.LynchTypes)
+            {
+                <option value="@t" selected="@(t == lynch)">@t</option>
+            }
+        </select>
+    </div>
+    <div class="jr-field">
+        <label for="pf-score">25점 점수 <small>(5~25)</small></label>
+        <input id="pf-score" name="Score" type="number" min="5" max="25" step="1" inputmode="numeric" class="jr-input" value="@score" />
+    </div>
+    <div class="jr-field">
+        <label for="pf-stop">손절가 (원)</label>
+        <input id="pf-stop" name="StopPrice" type="number" min="1" step="1" inputmode="numeric" class="jr-input" value="@Num(stop)" />
+    </div>
+    <div class="jr-field">
+        <label for="pf-target">목표가 (원)</label>
+        <input id="pf-target" name="TargetPrice" type="number" min="1" step="1" inputmode="numeric" class="jr-input" value="@Num(target)" />
+    </div>
+    <div class="jr-field">
+        <label for="pf-weight">최대 비중 (%)</label>
+        <input id="pf-weight" name="MaxWeightPct" type="number" min="0.01" max="100" step="0.01" inputmode="decimal" class="jr-input" value="@Num(maxWeight)" />
+    </div>
+    <div class="jr-field jr-field-wide">
+        <label for="pf-add">추가 매수 조건</label>
+        <input id="pf-add" name="AddCondition" maxlength="300" class="jr-input" value="@addCond" />
+    </div>
+    <div class="jr-field jr-field-wide">
+        <label for="pf-note">변경 메모 <small>(손절가를 낮추거나 비우면 꼭 적어 주세요)</small></label>
+        <input id="pf-note" name="Note" maxlength="300" class="jr-input" value="@note" />
+    </div>
+    <div class="jr-form-acts">
+        <button type="submit" class="jr-btn">계획 저장</button>
+    </div>
+</form>

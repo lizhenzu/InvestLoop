@@ -1,0 +1,27 @@
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>로그인 - MyAsset</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+</head>
+<body>
+    <main class="container" style="max-width: 360px; margin-top: 15vh;">
+        <h1 class="h4 mb-3">MyAsset 로그인</h1>
+        @if (ViewData["Error"] is string error)
+        {
+            <p class="alert alert-danger" role="alert">@error</p>
+        }
+        <form method="post" asp-controller="Account" asp-action="Login">
+            <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+            <label class="form-label" for="password">비밀번호</label>
+            <input id="password" name="password" type="password" class="form-control mb-3" autocomplete="current-password" required autofocus />
+            <button type="submit" class="btn btn-primary w-100">들어가기</button>
+        </form>
+    </main>
+</body>
+</html>

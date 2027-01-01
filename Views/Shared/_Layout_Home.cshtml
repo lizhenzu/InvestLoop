@@ -1,0 +1,24 @@
+@* 홈(오늘 할 일) 레이아웃. 2026-10-11 UX 통일: 상단바·서랍 메뉴는 사이트 공통 _SiteNav 를 쓴다 (주소·기능은 그대로). *@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(ViewData["Title"] ?? "InvestLoop")</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/css/theme.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/home.css" asp-append-version="true" />
+</head>
+<body class="ui hm">
+    <partial name="_SiteNav" />
+
+    <main role="main" class="hm-main">
+        @RenderBody()
+    </main>
+
+    <footer class="ui-foot">&copy; InvestLoop</footer>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

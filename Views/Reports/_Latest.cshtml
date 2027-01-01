@@ -1,0 +1,35 @@
+@model IReadOnlyList<MyAsset.Services.Reports.ReportSummary>
+
+<ul class="hm-rec-list">
+    @foreach (var s in Model)
+    {
+        var d = s.Document;
+        <li class="hm-rec-item">
+            <div class="hm-rec-top">
+                <strong>@s.File.KindName</strong>
+                <span class="rp-date">@s.File.Date.ToString("M/d") 발행</span>
+            </div>
+            @if (d == null)
+            {
+                <p class="hm-rec-meta">내용을 읽지 못했어요.</p>
+            }
+            else
+            {
+                <p class="rp-title">@(d.Get("title") ?? "제목 없음")</p>
+                @if (d.Get("warning") is { } warning)
+                {
+                    <p class="hm-rec-meta">경고: @warning</p>
+                }
+                @if (d.Get("plan") is { } plan)
+                {
+                    <p class="hm-rec-meta">계획: @plan</p>
+                }
+                @if (d.Get("avoid") is { } avoid)
+                {
+                    <p class="hm-rec-gap">피할 행동: @avoid</p>
+                }
+            }
+            <a class="hm-link" asp-controller="Reports" asp-action="Show" asp-route-id="@s.File.Id">전체 보기</a>
+        </li>
+    }
+</ul>

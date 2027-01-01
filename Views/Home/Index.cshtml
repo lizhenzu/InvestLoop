@@ -1,0 +1,466 @@
+@model MyAsset.Services.Home.TodayPageViewModel
+@using MyAsset.Models
+@using MyAsset.Services.Home
+@using MyAsset.Services.Journal
+@{
+    ViewData["Title"] = "오늘 할 일 - InvestLoop";
+    Layout = "_Layout_Home";
+
+    var b = Model.Board;
+    string DayName(DateTime d) => "일월화수목금토"[(int)d.DayOfWeek].ToString();
+    string ToneClass(TaskTone t) => t switch
+    {
+        TaskTone.Risk => "risk",
+        TaskTone.Warn => "warn",
+        TaskTone.Info => "info",
+        _ => "",
+    };
+    string KindName(TaskKind k) => k switch
+    {
+        TaskKind.Auto => "자동",
+        TaskKind.Routine => "매일",
+        _ => "직접",
+    };
+    string StageStatus(TodayStageView s)
+    {
+        if (s.IsClosed) return "휴장";
+        if (s.Tasks.Count == 0) return "없음";
+        if (s.AllDone) return "완료";
+        return (s.Tasks.Count - s.DoneCount) + "개 남음";
+    }
+    // A안 묶음 상자: 단계 안에서 같은 종류끼리 모은다. 순서 = 위험 → 가격 알림 → 기회 → 추천 → 주의 종류 → 매일 → 직접
+    (string Key, string Tag, string Title, int Order, string Tone) GroupOf(TodayTask t, TodayStage stage)
+    {
+        if (t.Tone == TaskTone.Risk) return ("risk", "위험", "손절·비중", 0, "risk");
+        if (t.Kind == TaskKind.Routine)
+            return ("routine", "매일", stage switch
+            {
+                TodayStage.Pre => "아침 준비",
+                TodayStage.Market => "매수 원칙",
+                TodayStage.Post => "마감 정리",
+                _ => "주말 준비",
+            }, 5, "");
+        if (t.Kind == TaskKind.Manual) return ("manual", "직접", "내가 추가한 할 일", 6, "");
+        string tone = ToneClass(t.Tone);
+        return t.Tag switch
+        {
+            "가격 알림" => ("alert", t.Tag, "알림 가격 근처", 1, tone),
+            "기회" => ("chance", t.Tag, "가격 도달", 2, tone),
+            "추천" => ("rec", t.Tag, "이번 주 추천", 3, tone),
+            "손절 근접" => ("near", t.Tag, "손절가까지 5% 이내", 4, tone),
+            "비중 주의" => ("weight", t.Tag, "최대 비중을 조금 넘음", 4, tone),
+            "계획 이탈" => ("deviate", t.Tag, "1차 계획보다 비싸게 삼", 4, tone),
+            "손절가 하향" => ("lowered", t.Tag, "손절가를 내림", 4, tone),
+            "계획" => ("draft", t.Tag, "초안 계획 확인", 4, tone),
+            "복기" => ("review", t.Tag, "매도 복기", 4, tone),
+            _ => ("tag:" + t.Tag, t.Tag, t.Tag, 4, tone),
+        };
+    }
+    const int GroupShow = 3;   // 한 상자에 이보다 많으면 "더 보기"로 접음
+
+    string Headline()
+    {
+        if (b == null) return "";
+        if (b.Total == 0) return "오늘은 할 일이 없어요.";
+        if (b.OpenRiskCount > 0)
+            return b.OpenRiskTaskCount == b.OpenRiskCount
+                ? $"위험 {b.OpenRiskCount}건을 먼저 처리하세요."
+                : $"위험 {b.OpenRiskCount}건(할 일 {b.OpenRiskTaskCount}개)을 먼저 처리하세요.";
+        if (b.DoneCount == b.Total) return "오늘 할 일을 모두 마쳤어요.";
+        var cur = b.Stages.First(s => s.IsCurrent);
+        int left = cur.Tasks.Count - cur.DoneCount;
+        return left > 0 ? $"지금 단계({cur.Name})에 {left}개 남았어요." : "지금 단계는 끝났어요. 다음 단계를 준비하세요.";
+    }
+}
+
+<form id="hm-af" class="hm-sr">@Html.AntiForgeryToken()</form>
+
+<nav class="il-steps" aria-label="일하는 순서">
+    <a asp-controller="Reports" asp-action="Reviews"><b>①</b><span>복기</span></a>
+    <a asp-controller="TradeJournal" asp-action="Watchlist"><b>②</b><span>추천</span></a>
+    <a asp-controller="Reports" asp-action="Plans"><b>③</b><span>검토</span></a>
+    <a asp-controller="TradeJournal" asp-action="Index"><b>④</b><span>결정</span></a>
+    <a asp-controller="TradeJournal" asp-action="Create"><b>⑤</b><span>기록</span></a>
+</nav>
+
+@if (Model.Message != null)
+{
+    <div class="hm-note" role="status">@Model.Message</div>
+}
+
+@if (b == null)
+{
+    <div class="hm-note hm-note-warn" role="alert">@Model.LoadError</div>
+    <p class="hm-fallback"><a asp-controller="TradeJournal" asp-action="Index">매매일지 오늘 점검으로 가기</a></p>
+}
+else
+{
+    <section class="hm-head" aria-labelledby="hm-title">
+        <div class="hm-head-text">
+            <p class="hm-date">@b.Now.ToString("yyyy-MM-dd") (@DayName(b.Now)) · @(b.IsWeekend ? "장 쉬는 날" : b.Now.ToString("HH:mm") + " 기준")</p>
+            <h1 id="hm-title">오늘 할 일</h1>
+            <p class="hm-sum"><span id="hm-done">@b.DoneCount</span> / <span id="hm-total">@b.Total</span> 완료 · <span id="hm-headline">@Headline()</span></p>
+            @if (b.LongTermCount > 0)
+            {
+                <p class="hm-longterm">ETF @(b.LongTermCount)종목은 장기 투자라 할 일에서 뺐어요 (매매일지 오늘 점검에는 그대로 있어요).</p>
+            }
+        </div>
+        <div class="hm-ring" id="hm-ring" style="--p:@(b.Percent)" role="img" aria-label="진행률 @(b.Percent)퍼센트">
+            <span><b id="hm-pct">@b.Percent</b>%</span>
+        </div>
+    </section>
+
+    <nav class="hm-flow" aria-label="하루 흐름 (누르면 그 단계만 보기)">
+        @foreach (var s in b.Stages)
+        {
+            <button type="button" class="hm-flow-step @(s.IsCurrent ? "is-now" : "") @(s.IsClosed ? "is-closed" : "") @(s.AllDone ? "is-done" : "")"
+                    data-stage="@((int)s.Stage)" aria-pressed="false" disabled="@(s.IsClosed)">
+                <span class="hm-flow-name">@s.Name</span>
+                @if (s.IsCurrent)
+                {
+                    <span class="hm-sr">(지금 단계)</span>
+                }
+                <span class="hm-flow-badge" data-badge="@((int)s.Stage)">@StageStatus(s)</span>
+            </button>
+        }
+    </nav>
+    <p class="hm-hint" id="hm-filter-hint">단계를 누르면 그 단계만 보여요. 다시 누르면 전체를 봐요.</p>
+
+    @* 처리할 추천이 있을 때만 맨 위에 카드 (모두 처리했거나 대기·오류일 때는 아래 할 일 한 줄로 충분) *@
+    @if (Model.PendingRecs.Count > 0)
+    {
+        <section class="hm-card hm-rec" aria-labelledby="hm-rec-h">
+            <div class="hm-card-head">
+                <h2 id="hm-rec-h">이번 주 추천 <small>@(Model.PendingRecs.Count)개 대기</small></h2>
+                <a class="hm-link" asp-controller="TradeJournal" asp-action="Watchlist">관찰 목록</a>
+            </div>
+                <ul class="hm-rec-list">
+                    @foreach (var item in Model.PendingRecs)
+                    {
+                        var w = item.Block.Watch!;
+                        string holdId = $"hm-hold-{item.File}-{w.StockCode}".Replace(".", "-");
+                        <li class="hm-rec-item">
+                            <div class="hm-rec-top">
+                                <strong>@w.StockName</strong>
+                                <span class="hm-rec-score">@(w.Score)<small>/25</small></span>
+                                @* criteria.md 2-1: 20점 이상 관심, 15~19 관찰(매수 금지), 14점 이하 제외 *@
+                                <span class="hm-tag @(w.Score >= WatchlistRules.BuyScore ? "info" : "risk")">@WatchlistRules.GradeLabel(w.Score)</span>
+                            </div>
+                            <p class="hm-rec-meta">
+                                @(w.BasisDate.ToString("MM-dd")) 기준
+                                @if (!string.IsNullOrEmpty(w.LynchType))
+                                {
+                                    <span class="hm-tag">@w.LynchType</span>
+                                }
+                                @if (item.Holding)
+                                {
+                                    <span class="hm-tag warn">보유 중</span>
+                                }
+                            </p>
+                            @if (!string.IsNullOrWhiteSpace(w.Thesis))
+                            {
+                                <p class="hm-rec-thesis">@w.Thesis</p>
+                            }
+                            @foreach (var gap in WatchlistRules.StopGapWarnings(w.Tranches.Select(t => ((int)t.Seq, t.Price)), w.StopPrice))
+                            {
+                                <p class="hm-rec-gap">@gap</p>
+                            }
+                            <div class="hm-rec-acts">
+                                <form method="post" asp-controller="TradeJournal" asp-action="RecommendAccept">
+                                    <input type="hidden" name="file" value="@item.File" />
+                                    <input type="hidden" name="code" value="@w.StockCode" />
+                                    <button type="submit" class="hm-btn">관찰 시작</button>
+                                </form>
+                                <details class="hm-hold">
+                                    <summary class="hm-btn hm-btn-soft">보류</summary>
+                                    <form method="post" asp-controller="TradeJournal" asp-action="RecommendHold" class="hm-inline">
+                                        <input type="hidden" name="file" value="@item.File" />
+                                        <input type="hidden" name="code" value="@w.StockCode" />
+                                        <label class="hm-sr" for="@holdId">보류 사유</label>
+                                        <input id="@holdId" name="reason" class="hm-input" maxlength="200" required placeholder="보류 사유 (예: 업종 쏠림)" />
+                                        <button type="submit" class="hm-btn">보류하기</button>
+                                    </form>
+                                </details>
+                            </div>
+                        </li>
+                    }
+                </ul>
+                <p class="hm-hint">자세한 분할 매수 계획은 관찰 목록에서 볼 수 있어요. 버튼을 누르면 관찰 목록 화면으로 이동해요.</p>
+        </section>
+    }
+
+    @if (Model.Reports.Count > 0)
+    {
+        <section class="hm-card" aria-labelledby="hm-rp-h">
+            <div class="hm-card-head">
+                <h2 id="hm-rp-h">주간 리포트</h2>
+                <a class="hm-link" asp-controller="Reports" asp-action="Index">지난 리포트</a>
+            </div>
+            <partial name="~/Views/Reports/_Latest.cshtml" model="Model.Reports" />
+        </section>
+    }
+
+    var openStages = b.Stages.Where(x => !x.IsClosed).ToList();
+    <div class="hm-stages @(openStages.Count == 1 ? "is-single" : "")">
+        @foreach (var s in openStages)
+        {
+            bool hideEmpty = s.Tasks.Count == 0;
+            <section class="hm-card hm-stage @(s.IsCurrent ? "is-now" : "") @(hideEmpty ? "is-empty" : "")" data-stage="@((int)s.Stage)" aria-labelledby="hm-st-@((int)s.Stage)">
+                <div class="hm-card-head">
+                    <h2 id="hm-st-@((int)s.Stage)">@s.Name <small>@s.Time</small></h2>
+                    <span class="hm-progress" data-progress="@((int)s.Stage)">@s.DoneCount/@s.Tasks.Count</span>
+                </div>
+                @if (s.Tasks.Count == 0)
+                {
+                    <p class="hm-empty">이 단계에는 할 일이 없어요.</p>
+                }
+                else
+                {
+                    var groups = s.Tasks
+                        .Select((t, i) => (t, i, g: GroupOf(t, s.Stage)))
+                        .GroupBy(x => x.g.Key)
+                        .Select(gr => (Info: gr.First().g, First: gr.Min(x => x.i),
+                            Tasks: gr.OrderBy(x => x.t.Done).ThenBy(x => x.i).Select(x => x.t).ToList()))
+                        .OrderBy(gr => gr.Info.Order).ThenBy(gr => gr.First)
+                        .ToList();
+                    <div class="hm-grps">
+                    @foreach (var grp in groups)
+                    {
+                        int gDone = grp.Tasks.Count(x => x.Done);
+                        bool gAll = gDone == grp.Tasks.Count;
+                        string gId = $"hm-g-{(int)s.Stage}-{grp.Info.Key.Replace(":", "-").Replace(" ", "-")}";
+                        <div class="hm-grp hm-grp-@(grp.Info.Tone) @(gAll ? "is-done" : "") @(grp.Tasks.Count > GroupShow ? "has-more" : "")" data-grp>
+                            <div class="hm-grp-head">
+                                <span class="hm-tag @grp.Info.Tone">@grp.Info.Tag</span>
+                                <h3 class="hm-grp-title" id="@gId">@grp.Info.Title</h3>
+                                <span class="hm-grp-cnt" data-grp-cnt>@(gAll ? "완료" : (grp.Tasks.Count - gDone) + "개 남음")</span>
+                            </div>
+                    <ul class="hm-tasks" aria-labelledby="@gId">
+                        @foreach (var t in grp.Tasks)
+                        {
+                            <li class="hm-task @(t.Done ? "is-done" : "") @(t.Tone == TaskTone.Risk ? "is-risk" : "")" data-stage="@((int)s.Stage)">
+                                @if (t.AutoDone)
+                                {
+                                    <span class="hm-check is-auto" role="img" aria-label="자동 확인됨">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <button type="button" class="hm-check" data-key="@t.Key" aria-pressed="@(t.Done ? "true" : "false")" aria-label="완료 표시: @t.Title">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+                                    </button>
+                                }
+                                <div class="hm-task-body">
+                                    <div class="hm-task-tags">
+                                        <span class="hm-tag @ToneClass(t.Tone)">@t.Tag</span>
+                                        @{ var kindText = (KindName(t.Kind) == t.Tag ? "" : KindName(t.Kind)) + (t.AutoDone ? " · 자동 확인" : ""); }
+                                        @if (kindText.Length > 0)
+                                        {
+                                            <span class="hm-kind">@(kindText.TrimStart(' ', '·'))</span>
+                                        }
+                                    </div>
+                                    <p class="hm-task-title">@t.Title</p>
+                                    @if (t.Sub != null)
+                                    {
+                                        <p class="hm-task-sub">@t.Sub</p>
+                                    }
+                                    @* 끝낸 할 일은 버튼을 숨기지만, 현재가 갱신은 끝낸 뒤에도 다시 받을 수 있게 늘 보인다 *@
+                                    @if ((!t.Done || t.Inline == "refresh") && (t.Link != null || t.Inline != null || t.ManualId != null))
+                                    {
+                                        <div class="hm-task-acts @(t.Inline == "refresh" ? "keep" : "")">
+                                            @if (t.Link is { } l)
+                                            {
+                                                var href = Url.Action(l.Action, l.Controller, l.Id is int lid ? new { id = lid } : null);
+                                                if (l.Query != null) { href += "?" + l.Query; }
+                                                <a class="hm-btn hm-btn-soft" href="@href">@l.Label</a>
+                                            }
+                                            @foreach (var ml in t.MoreLinks ?? Array.Empty<TaskLink>())
+                                            {
+                                                var mhref = Url.Action(ml.Action, ml.Controller, ml.Id is int mlid ? new { id = mlid } : null);
+                                                if (ml.Query != null) { mhref += "?" + ml.Query; }
+                                                <a class="hm-btn hm-btn-ghost" href="@mhref">@ml.Label</a>
+                                            }
+                                            @if (t.Inline == "refresh")
+                                            {
+                                                <form method="post" asp-action="RefreshPrices" class="hm-inline" onsubmit="var x=this.querySelector('button');x.disabled=true;x.textContent='가져오는 중…';">
+                                                    <button type="submit" class="hm-btn" title="보유 종목, 관찰 종목, 사고 싶은 가격을 적은 북마크 종목의 현재가를 받아요">보유·관찰 현재가 갱신</button>
+                                                </form>
+                                            }
+                                            @if (t.Inline == "cash")
+                                            {
+                                                <form method="post" asp-action="SaveCash" class="hm-inline">
+                                                    <label class="hm-sr" for="hm-cash">예수금(원)</label>
+                                                    <input id="hm-cash" name="amount" type="number" min="0" max="999999999999" step="1" inputmode="numeric"
+                                                           class="hm-input" placeholder="예수금(원)" value="@(Model.Cash?.Amount.ToString("0"))" required />
+                                                    <button type="submit" class="hm-btn">저장</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    }
+                                    @if (t.ManualId is int mid)
+                                    {
+                                        <form method="post" asp-action="RemoveTask" class="hm-remove" onsubmit="return confirm('이 할 일을 목록에서 뺄까요?');">
+                                            <input type="hidden" name="id" value="@mid" />
+                                            <button type="submit" class="hm-text-btn">목록에서 빼기</button>
+                                        </form>
+                                    }
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                            @if (grp.Tasks.Count > GroupShow)
+                            {
+                                <button type="button" class="hm-grp-more" aria-expanded="false" data-more="@(grp.Tasks.Count - GroupShow)">@(grp.Tasks.Count - GroupShow)개 더 보기</button>
+                            }
+                        </div>
+                    }
+                    </div>
+                }
+            </section>
+        }
+    </div>
+
+    <section class="hm-card hm-add-card" aria-labelledby="hm-add-h">
+        <h2 id="hm-add-h">내 할 일 추가</h2>
+        <form method="post" asp-action="AddTask" class="hm-add-form">
+            <label class="hm-sr" for="hm-add-title">할 일</label>
+            <input id="hm-add-title" name="title" class="hm-input hm-add-title" maxlength="@HomeTask.TitleMax" required placeholder="예: DART 대량보유 공시 훑어보기" />
+            <div class="hm-add-opts">
+                <label>단계
+                    <select name="stage" class="hm-input">
+                        @foreach (var s in b.Stages)
+                        {
+                            <option value="@((int)s.Stage)" selected="@(s.IsCurrent)">@s.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>반복
+                    <select name="repeat" class="hm-input" id="hm-add-repeat">
+                        @foreach (var r in HomeTask.RepeatTypes)
+                        {
+                            <option value="@r">@(r == HomeTask.RepeatOnce ? "한 번 (끝낼 때까지)" : r)</option>
+                        }
+                    </select>
+                </label>
+                <label id="hm-add-dow-wrap" hidden>요일
+                    <select name="dow" class="hm-input">
+                        @for (int i = 0; i < 7; i++)
+                        {
+                            <option value="@i" selected="@(i == (int)b.Now.DayOfWeek)">@("일월화수목금토"[i])요일</option>
+                        }
+                    </select>
+                </label>
+                <button type="submit" class="hm-btn">추가</button>
+            </div>
+        </form>
+    </section>
+
+    <p class="hm-legend">
+        <span class="hm-kind-chip">자동</span> 매매일지·추천에서 생기고, 해결되면 사라지거나 저절로 체크돼요.
+        <span class="hm-kind-chip">매일</span> 날마다 다시 생겨요.
+        <span class="hm-kind-chip">직접</span> 내가 추가한 할 일이에요.
+        보유 종목·체결이 바뀐 직후에는 <a asp-controller="TradeJournal" asp-action="Index">매매일지 오늘 점검</a>을 한 번 열면 경고가 최신으로 맞춰져요.
+    </p>
+}
+
+@section Scripts {
+<script>
+(function () {
+    // ── 체크 켜기·끄기: 화면을 먼저 바꾸고 서버에 저장, 실패하면 되돌림 ──
+    var tokenEl = document.querySelector('#hm-af input[name="__RequestVerificationToken"]');
+    var token = tokenEl ? tokenEl.value : '';
+    var toggleUrl = '@Url.Action("Toggle", "Home")';
+
+    function refreshCounts() {
+        var all = document.querySelectorAll('.hm-task');
+        var done = document.querySelectorAll('.hm-task.is-done');
+        var total = all.length, n = done.length;
+        var pct = total === 0 ? 100 : Math.round(n * 100 / total);
+        var set = function (id, v) { var e = document.getElementById(id); if (e) e.textContent = v; };
+        set('hm-done', n); set('hm-pct', pct);
+        var ring = document.getElementById('hm-ring');
+        if (ring) { ring.style.setProperty('--p', pct); ring.setAttribute('aria-label', '진행률 ' + pct + '퍼센트'); }
+        document.querySelectorAll('.hm-stage').forEach(function (sec) {
+            var st = sec.getAttribute('data-stage');
+            var items = sec.querySelectorAll('.hm-task'), d = sec.querySelectorAll('.hm-task.is-done');
+            var p = document.querySelector('[data-progress="' + st + '"]');
+            if (p) p.textContent = d.length + '/' + items.length;
+            var badge = document.querySelector('[data-badge="' + st + '"]');
+            var step = document.querySelector('.hm-flow-step[data-stage="' + st + '"]');
+            if (badge && items.length > 0 && step && !step.classList.contains('is-closed')) {
+                var left = items.length - d.length;
+                badge.textContent = left === 0 ? '완료' : left + '개 남음';
+                step.classList.toggle('is-done', left === 0);
+            }
+        });
+        // 묶음 상자 머리: "N개 남음" / "완료"
+        document.querySelectorAll('[data-grp]').forEach(function (g) {
+            var items = g.querySelectorAll('.hm-task'), d = g.querySelectorAll('.hm-task.is-done');
+            var left = items.length - d.length;
+            var c = g.querySelector('[data-grp-cnt]');
+            if (c) c.textContent = left === 0 ? '완료' : left + '개 남음';
+            g.classList.toggle('is-done', left === 0);
+        });
+    }
+
+    // ── 묶음 상자 "N개 더 보기" / "접기" ──
+    document.querySelectorAll('.hm-grp-more').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var g = btn.closest('[data-grp]');
+            var open = !g.classList.contains('is-open');
+            g.classList.toggle('is-open', open);
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            btn.textContent = open ? '접기' : btn.getAttribute('data-more') + '개 더 보기';
+        });
+    });
+
+    document.querySelectorAll('button.hm-check[data-key]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var li = btn.closest('.hm-task');
+            var next = btn.getAttribute('aria-pressed') !== 'true';
+            btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+            li.classList.toggle('is-done', next);
+            refreshCounts();
+            btn.disabled = true;
+            var body = new URLSearchParams();
+            body.append('key', btn.getAttribute('data-key'));
+            body.append('done', next ? 'true' : 'false');
+            body.append('__RequestVerificationToken', token);
+            fetch(toggleUrl, { method: 'POST', body: body, credentials: 'same-origin' })
+                .then(function (r) { if (!r.ok) throw new Error(r.status); })
+                .catch(function () {
+                    btn.setAttribute('aria-pressed', next ? 'false' : 'true');
+                    li.classList.toggle('is-done', !next);
+                    refreshCounts();
+                    alert('체크를 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+                })
+                .finally(function () { btn.disabled = false; });
+        });
+    });
+
+    // ── 흐름 막대: 누르면 그 단계만, 다시 누르면 전체 ──
+    var steps = document.querySelectorAll('.hm-flow-step');
+    var current = null;
+    steps.forEach(function (step) {
+        step.addEventListener('click', function () {
+            var st = step.getAttribute('data-stage');
+            current = current === st ? null : st;
+            steps.forEach(function (s) { s.setAttribute('aria-pressed', s.getAttribute('data-stage') === current ? 'true' : 'false'); });
+            document.querySelectorAll('.hm-stage').forEach(function (sec) {
+                sec.classList.toggle('is-filtered-out', current !== null && sec.getAttribute('data-stage') !== current);
+                sec.classList.toggle('is-picked', current !== null && sec.getAttribute('data-stage') === current);
+            });
+        });
+    });
+
+    // ── 할 일 추가: "매주"일 때만 요일 고르기 ──
+    var rep = document.getElementById('hm-add-repeat');
+    var dowWrap = document.getElementById('hm-add-dow-wrap');
+    if (rep && dowWrap) {
+        var sync = function () { dowWrap.hidden = rep.value !== '@HomeTask.RepeatWeekly'; };
+        rep.addEventListener('change', sync); sync();
+    }
+})();
+</script>
+}

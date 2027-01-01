@@ -1,0 +1,36 @@
+@model MyAsset.Models.WatchlistViewModel
+@using MyAsset.Models
+@{
+    ViewData["Title"] = "관찰 목록";
+    Layout = "_Layout_Journal";
+    bool simple = Model.Simple;
+}
+
+<div class="jr-head">
+    <div>
+        <h1>관찰 목록</h1>
+        <p>@(simple ? "지금 살 종목만 간단히 보여 줘요." : "추천 방에서 받은 종목을 올려 두면, 계획한 가격에 닿을 때 오늘 점검에 알려 줘요. 관찰은 최대 " + Watchlist.MaxWatching + "종목.")</p>
+    </div>
+    <div class="ws-toggle" role="tablist" aria-label="보기 방식">
+        <a class="@(simple ? "on" : "")" role="tab" aria-selected="@(simple ? "true" : "false")" asp-action="Watchlist" asp-route-view="simple">간단히</a>
+        <a class="@(simple ? "" : "on")" role="tab" aria-selected="@(simple ? "false" : "true")" asp-action="Watchlist" asp-route-view="full">자세히</a>
+    </div>
+</div>
+
+@if (Model.Message != null)
+{
+    <div class="jr-note" role="status">@Model.Message</div>
+}
+@if (Model.Error != null)
+{
+    <div class="jr-note jr-note-warn" role="alert">@Model.Error</div>
+}
+
+@if (simple)
+{
+    <partial name="_WatchlistSimple" model="Model" />
+}
+else
+{
+    <partial name="_WatchlistFull" model="Model" />
+}

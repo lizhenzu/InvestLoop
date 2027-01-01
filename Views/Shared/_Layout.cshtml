@@ -1,0 +1,33 @@
+@* 기본 레이아웃 (자산·ETF·종목 찾기·종목 분석·메모·데이터 관리 등).
+   2026-10-11 UX 통일: 공통 상단바·서랍 메뉴(_SiteNav) + 섹션 탭(_SectionTabs) + 청록 테마(theme.css). *@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="@(ViewData["Viewport"] ?? "width=device-width, initial-scale=1.0")" />
+    <title>@(ViewData["Title"] != null ? ViewData["Title"] + " - InvestLoop" : "InvestLoop")</title>
+    <script type="importmap"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/theme.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/MyAsset.styles.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body class="ui lg">
+    <partial name="_SiteNav" />
+
+    <main role="main" class="ui-main">
+        <partial name="_SectionTabs" />
+        @RenderBody()
+    </main>
+
+    <footer class="ui-foot">&copy; InvestLoop</footer>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

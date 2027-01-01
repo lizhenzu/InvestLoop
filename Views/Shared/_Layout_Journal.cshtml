@@ -1,0 +1,31 @@
+@* 매매일지 레이아웃. 2026-10-11 UX 통일: 상단바·서랍 메뉴는 공통 _SiteNav, 화면 탭은 _SectionTabs 로 옮김 *@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="@(ViewData["Viewport"] ?? "width=device-width, initial-scale=1.0")" />
+    <title>@(string.Equals(ViewData["Title"]?.ToString(), "매매일지", StringComparison.Ordinal) ? "매매일지" : ViewData["Title"] + " - 매매일지")</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/theme.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/snowball.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/journal.css" asp-append-version="true" />
+</head>
+<body class="ui sb jr">
+    <partial name="_SiteNav" />
+
+    <main role="main" class="sb-main jr-main">
+        <partial name="_SectionTabs" />
+        @RenderBody()
+    </main>
+
+    <footer class="ui-foot">&copy; InvestLoop · 매매일지</footer>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

@@ -1,0 +1,90 @@
+@model MyAsset.Models.TradeJournal
+
+@{
+    string[] emotions = { "평온", "확신", "불안", "조급", "욕심" };
+}
+
+<div asp-validation-summary="All" class="sb-err"></div>
+
+<div class="sb-field">
+    <label>구분</label>
+    <div class="sb-seg sb-seg-form">
+        <input type="radio" name="TradeType" id="tt-buy" value="매수" class="sb-radio" @(Model.TradeType != "매도" ? "checked" : "") />
+        <label for="tt-buy" class="sb-pill buy">매수</label>
+        <input type="radio" name="TradeType" id="tt-sell" value="매도" class="sb-radio" @(Model.TradeType == "매도" ? "checked" : "") />
+        <label for="tt-sell" class="sb-pill sell">매도</label>
+    </div>
+</div>
+
+<div class="sb-field">
+    <label for="TradeDate">일자</label>
+    <div class="sb-inline">
+        <input asp-for="TradeDate" type="date" class="sb-input" value="@Model.TradeDate.ToString("yyyy-MM-dd")" />
+        <button type="button" class="sb-btn s" id="btnToday" data-today="@Model.TradeDate.ToString("yyyy-MM-dd")">오늘</button>
+    </div>
+    <span asp-validation-for="TradeDate" class="sb-err-sm"></span>
+</div>
+
+<div class="sb-field">
+    <label for="StockName">종목 이름</label>
+    <input asp-for="StockName" class="sb-input" maxlength="100" autocomplete="off" placeholder="예) 삼성전자" />
+    <span asp-validation-for="StockName" class="sb-err-sm"></span>
+</div>
+
+<div class="sb-field">
+    <label for="StockCode">종목 코드 (6자리)</label>
+    <input asp-for="StockCode" class="sb-input sb-num" maxlength="6" inputmode="numeric" pattern="[0-9A-Za-z]{6}" required autocomplete="off" placeholder="예) 005930" />
+    <span asp-validation-for="StockCode" class="sb-err-sm"></span>
+</div>
+
+<div class="sb-row2">
+    <div class="sb-field">
+        <label for="Quantity">수량 (주)</label>
+        <input asp-for="Quantity" type="number" inputmode="numeric" min="1" step="1" class="sb-input sb-num" value="@(Model.Quantity > 0 ? Model.Quantity.ToString() : "")" />
+        <span asp-validation-for="Quantity" class="sb-err-sm"></span>
+    </div>
+    <div class="sb-field">
+        <label for="UnitPrice">단가 (원)</label>
+        <input asp-for="UnitPrice" type="number" inputmode="numeric" min="1" step="1" class="sb-input sb-num" value="@(Model.UnitPrice > 0 ? Model.UnitPrice.ToString("0") : "")" />
+        <span asp-validation-for="UnitPrice" class="sb-err-sm"></span>
+    </div>
+</div>
+
+<div class="sb-total"><span>거래금액</span><strong id="totalAmount">0원</strong></div>
+
+<div class="sb-row2">
+    <div class="sb-field">
+        <label for="TargetPrice">목표가 <small>(선택)</small></label>
+        <input asp-for="TargetPrice" type="number" inputmode="numeric" min="1" step="1" class="sb-input sb-num" value="@(Model.TargetPrice.HasValue ? Model.TargetPrice.Value.ToString("0") : "")" />
+        <span class="sb-hint" id="targetHint"></span>
+    </div>
+    <div class="sb-field">
+        <label for="StopPrice">손절가 <small>(선택)</small></label>
+        <input asp-for="StopPrice" type="number" inputmode="numeric" min="1" step="1" class="sb-input sb-num" value="@(Model.StopPrice.HasValue ? Model.StopPrice.Value.ToString("0") : "")" />
+        <span class="sb-hint" id="stopHint"></span>
+    </div>
+</div>
+<div class="sb-hint" id="rrHint"></div>
+
+<div class="sb-field">
+    <label for="Reason">매매 이유 <small>(왜 사고팔았나요?)</small></label>
+    <textarea asp-for="Reason" rows="3" maxlength="500" class="sb-input" placeholder="예) 실적 발표 후 눌림목, 20일선 지지 확인"></textarea>
+</div>
+
+<div class="sb-field">
+    <label>그때 감정 <small>(선택)</small></label>
+    <div class="sb-chips">
+        <input type="radio" name="Emotion" id="em-none" value="" class="sb-radio" @(string.IsNullOrEmpty(Model.Emotion) ? "checked" : "") />
+        <label for="em-none" class="sb-chip">선택 안 함</label>
+        @for (int i = 0; i < emotions.Length; i++)
+        {
+            <input type="radio" name="Emotion" id="em-@i" value="@emotions[i]" class="sb-radio" @(Model.Emotion == emotions[i] ? "checked" : "") />
+            <label for="em-@i" class="sb-chip">@emotions[i]</label>
+        }
+    </div>
+</div>
+
+<div class="sb-field">
+    <label for="Review">복기 메모 <small>(선택, 나중에 적어도 돼요)</small></label>
+    <textarea asp-for="Review" rows="3" maxlength="1000" class="sb-input" placeholder="결과가 나온 뒤 배운 점 한 가지"></textarea>
+</div>

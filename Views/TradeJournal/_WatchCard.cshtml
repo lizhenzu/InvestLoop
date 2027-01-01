@@ -1,0 +1,151 @@
+@model MyAsset.Models.WatchCard
+@using MyAsset.Models
+@using MyAsset.Services.Journal
+@* 관찰 항목 카드 (관찰 중 / 매수됨). 내림 항목은 Watchlist.cshtml 목록에서 따로 보여 준다 *@
+@{
+    var w = Model.W;
+    var q = Model.Quote;
+    var hit = Model.Hit;
+    bool bought = w.Status == Watchlist.StatusBought;
+    string Pct(decimal v) => JournalFormat.SignedPct(v);
+    string? scores = w.ScoreBuffett.HasValue
+        ? $"버핏 {w.ScoreBuffett} · 그레이엄 {w.ScoreGraham} · 린치 {w.ScoreLynch} · 피셔 {w.ScoreFisher} · 큰손 {w.ScoreBigHand}"
+        : null;
+}
+<article class="jr-card jr-watch @(bought ? "bought" : "") @(hit != null ? "hit" : "")" aria-label="@w.StockName 관찰 카드">
+    <header class="jr-watch-head">
+        <div>
+            <h3>@w.StockName <small class="jr-sub">@w.StockCode</small></h3>
+            <p class="jr-watch-meta">
+                @if (!bought)
+                {
+                    <span class="jr-badge @(w.Score >= WatchlistRules.BuyScore ? "info" : "risk")">@WatchlistRules.GradeLabel(w.Score)</span>
+                }
+                @(w.BasisDate.ToString("yyyy-MM-dd")) 추천
+                @if (!string.IsNullOrEmpty(w.LynchType))
+                {
+                    <span class="jr-tag">@w.LynchType</span>
+                }
+            </p>
+        </div>
+        <div class="jr-watch-score" title="@scores">
+            <strong>@w.Score</strong><small>/ 25점</small>
+        </div>
+    </header>
+    @if (scores != null)
+    {
+        <p class="jr-watch-scores">@scores</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(w.Thesis))
+    {
+        <p class="jr-watch-thesis">@w.Thesis</p>
+    }
+    @foreach (var gap in WatchlistRules.StopGapWarnings(w.Tranches.Where(t => t.DoneAt == null).Select(t => ((int)t.Seq, t.Price)), WatchlistRules.StopView(w, Model.Linked).Main))
+    {
+        <p class="jr-risk-tx">@gap</p>
+    }
+
+    @if (bought)
+    {
+        <div class="jr-watch-link">
+            @if (Model.Linked != null)
+            {
+                <a asp-action="Position" asp-route-id="@Model.Linked.Id">연결된 포지션 보기 →</a>
+            }
+            <span>첫 매수 <strong>@JournalFormat.Won(w.FirstBuyPrice)원</strong></span>
+            @if (w.DeviationPct.HasValue)
+            {
+                <span class="@(w.DeviationPct > 0 ? "jr-risk-tx" : "")">1차 계획 대비 @Pct(w.DeviationPct.Value)</span>
+            }
+        </div>
+    }
+
+    <div class="jr-watch-now">
+        현재가
+        @if (q != null)
+        {
+            <strong>@JournalFormat.Won(q.Price)원</strong>
+            <small class="jr-muted">@JournalFormat.PriceBasis(q.AsOf)</small>
+        }
+        else
+        {
+            <strong class="jr-muted">가격 없음</strong>
+            <small class="jr-muted">[현재가 갱신]을 누르면 받아와요</small>
+        }
+    </div>
+
+    @if (w.Tranches.Count > 0)
+    {
+        <table class="jr-ladder" aria-label="분할 매수 계획">
+            <thead><tr><th>차수</th><th>가격</th><th>비중</th><th>현재가 대비</th><th class="l">조건</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var t in w.Tranches)
+                {
+                    bool reached = q != null && t.DoneAt == null && q.Price <= t.Price;
+                    bool deepest = hit != null && hit.Id == t.Id;
+                    <tr class="@(t.DoneAt != null ? "done" : reached ? "reached" : "") @(deepest ? "deepest" : "")">
+                        <td data-label="차수">@(t.Seq)차</td>
+                        <td data-label="가격" class="num">@JournalFormat.Won(t.Price)</td>
+                        <td data-label="비중" class="num">@(t.WeightPct.HasValue ? t.WeightPct.Value.ToString("0.##") + "%" : JournalFormat.None)</td>
+                        <td data-label="현재가 대비" class="num">@(q is { Price: > 0 } ? Pct((t.Price / q.Price - 1) * 100) : JournalFormat.None)</td>
+                        <td data-label="조건" class="l jr-wrap">@(t.Condition ?? "")</td>
+                        <td class="act">
+                            @if (t.DoneAt != null)
+                            {
+                                <span class="jr-tag">샀음 @(t.DoneAt.Value.ToString("M/d"))</span>
+                                @if (WatchlistRules.CanUndoTrancheDone(w, t).Ok)
+                                {
+                                    <form method="post" asp-action="WatchlistTrancheUndo" class="jr-inline-form">
+                                        <input type="hidden" name="trancheId" value="@t.Id" />
+                                        <button type="submit" class="jr-btn jr-btn-ghost jr-btn-sm" title="실수로 눌렀다면 샀음 표시를 지워요 (매매 기록은 그대로)">되돌리기</button>
+                                    </form>
+                                }
+                            }
+                            else
+                            {
+                                if (reached)
+                                {
+                                    <span class="jr-badge info">도달</span>
+                                }
+                                <form method="post" asp-action="WatchlistTrancheDone" class="jr-inline-form">
+                                    <input type="hidden" name="trancheId" value="@t.Id" />
+                                    <button type="submit" class="jr-btn jr-btn-soft jr-btn-sm">이 차수 샀음</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p class="jr-empty">분할 매수 가격이 없어요 (가격 도달 감시 없음).</p>
+    }
+
+    <dl class="jr-watch-plan">
+        <div>
+            <dt>손절가@(bought && Model.Stop.Main != w.StopPrice ? " (포지션)" : "")</dt>
+            <dd class="jr-watch-stop">
+                @(Model.Stop.Main.HasValue ? JournalFormat.Won(Model.Stop.Main) + "원" : JournalFormat.None)
+                @if (Model.Stop.Recommended.HasValue)
+                {
+                    <small class="jr-muted">(추천 @JournalFormat.Won(Model.Stop.Recommended))</small>
+                }
+            </dd>
+        </div>
+        <div><dt>최대 비중</dt><dd>@(w.MaxWeightPct.HasValue ? w.MaxWeightPct.Value.ToString("0.##") + "%" : JournalFormat.None)</dd></div>
+        <div class="wide"><dt>손절 조건</dt><dd>@(w.StopCondition ?? JournalFormat.None)</dd></div>
+        <div class="wide"><dt>목표</dt><dd>@(w.TargetNote ?? JournalFormat.None)</dd></div>
+    </dl>
+
+    <details class="jr-watch-drop">
+        <summary class="jr-btn jr-btn-soft">내림</summary>
+        <form method="post" asp-action="WatchlistDrop" class="jr-inline-form">
+            <input type="hidden" name="id" value="@w.Id" />
+            <label class="visually-hidden" for="drop-@w.Id">내림 사유</label>
+            <input id="drop-@w.Id" name="reason" class="jr-input" maxlength="200" required placeholder="내림 사유 (예: 추천 철회, 조건 불충족)" />
+            <button type="submit" class="jr-btn">내리기</button>
+        </form>
+    </details>
+</article>

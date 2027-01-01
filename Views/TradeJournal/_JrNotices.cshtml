@@ -1,0 +1,31 @@
+@model MyAsset.Models.PortfolioViewModel
+@* 오늘 점검·포트폴리오 공통 알림: 저장 메시지, 최초 변환 결과, 현재가 갱신 결과 *@
+
+@if (Model.Message != null)
+{
+    <div class="jr-note" role="status">@Model.Message</div>
+}
+
+@if (Model.Report is { } rep)
+{
+    <div class="jr-note" role="status">
+        체결 기록으로 포지션 @(rep.Created)개를 만들었어요
+        (보유 @Model.Rows.Count, 정리 @(rep.Created - Model.Rows.Count)@(rep.Conflicts > 0 ? $", 경계 확인 {rep.Conflicts}" : "")).
+        보유 포지션에는 손절가(평균단가 −10%)·최대 비중 20%의 초안 계획을 넣었어요.
+    </div>
+}
+
+@if (Model.LastRefresh is { } r)
+{
+    <div class="jr-note @(r.FailedNames.Count > 0 ? "jr-note-warn" : "")" role="status">
+        현재가를 @(r.Saved)종목 저장했어요.
+        @if (r.FailedNames.Count > 0)
+        {
+            <span>가져오기 실패 @(r.FailedNames.Count)종목: @string.Join(", ", r.FailedNames).</span>
+        }
+        @if (r.SkippedNames.Count > 0)
+        {
+            <span>임시코드라 건너뜀 @(r.SkippedNames.Count)종목: @string.Join(", ", r.SkippedNames).</span>
+        }
+    </div>
+}

@@ -1,0 +1,104 @@
+@model MyAsset.Models.RecCard
+@using MyAsset.Models
+@using MyAsset.Services.Journal
+@* 새 추천 카드 (대기 / 이미 관찰 중). 버튼은 대기일 때만 *@
+@{
+    var item = Model.Item;
+    var w = item.Block.Watch!;
+    var q = Model.Quote;
+    bool pending = item.State == RecState.Pending;
+    string? scores = w.Buffett.HasValue
+        ? $"버핏 {w.Buffett} · 그레이엄 {w.Graham} · 린치 {w.Lynch} · 피셔 {w.Fisher} · 큰손 {w.BigHand}"
+        : null;
+    string formId = $"rec-{item.File}-{w.StockCode}".Replace(".", "-");
+}
+<article class="jr-card jr-watch jr-rec @(pending ? "" : "muted")" aria-label="@w.StockName 추천 카드">
+    <header class="jr-watch-head">
+        <div>
+            <h3>@w.StockName <small class="jr-sub">@w.StockCode</small></h3>
+            <p class="jr-watch-meta">
+                <span class="jr-badge @(w.Score >= WatchlistRules.BuyScore ? "info" : "risk")">@WatchlistRules.GradeLabel(w.Score)</span>
+                @(w.BasisDate.ToString("yyyy-MM-dd")) 기준
+                @if (!string.IsNullOrEmpty(w.LynchType))
+                {
+                    <span class="jr-tag">@w.LynchType</span>
+                }
+            </p>
+        </div>
+        <div class="jr-watch-score" title="@scores">
+            <strong>@w.Score</strong><small>/ 25점</small>
+        </div>
+    </header>
+    @if (scores != null)
+    {
+        <p class="jr-watch-scores">@scores</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(w.Thesis))
+    {
+        <p class="jr-watch-thesis">@w.Thesis</p>
+    }
+    @foreach (var gap in WatchlistRules.StopGapWarnings(w.Tranches.Select(t => ((int)t.Seq, t.Price)), w.StopPrice))
+    {
+        <p class="jr-risk-tx">@gap</p>
+    }
+    @if (item.Holding && pending)
+    {
+        <p class="jr-rec-holding">보유 중 — 관찰 시작하면 바로 매수됨으로 연결돼요</p>
+    }
+    @if (!pending && item.Note != null)
+    {
+        <p class="jr-rec-note">@item.Note</p>
+    }
+
+    @if (w.Tranches.Count > 0)
+    {
+        <table class="jr-ladder" aria-label="분할 매수 계획">
+            <thead><tr><th>차수</th><th>가격</th><th>비중</th><th>현재가 대비</th><th class="l">조건</th></tr></thead>
+            <tbody>
+                @foreach (var t in w.Tranches)
+                {
+                    bool reached = q != null && q.Price <= t.Price;
+                    <tr class="@(reached ? "reached" : "")">
+                        <td data-label="차수">@(t.Seq)차</td>
+                        <td data-label="가격" class="num">@JournalFormat.Won(t.Price)</td>
+                        <td data-label="비중" class="num">@(t.WeightPct.HasValue ? t.WeightPct.Value.ToString("0.##") + "%" : JournalFormat.None)</td>
+                        <td data-label="현재가 대비" class="num">@(q is { Price: > 0 } ? JournalFormat.SignedPct((t.Price / q.Price - 1) * 100) : JournalFormat.None)</td>
+                        <td data-label="조건" class="l jr-wrap">@(t.Condition ?? "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p class="jr-empty">분할 매수 가격 없음</p>
+    }
+
+    <dl class="jr-watch-plan">
+        <div><dt>손절가</dt><dd>@(w.StopPrice.HasValue ? JournalFormat.Won(w.StopPrice) + "원" : JournalFormat.None)</dd></div>
+        <div><dt>최대 비중</dt><dd>@(w.MaxWeightPct.HasValue ? w.MaxWeightPct.Value.ToString("0.##") + "%" : JournalFormat.None)</dd></div>
+        <div class="wide"><dt>손절 조건</dt><dd>@(w.StopCondition ?? JournalFormat.None)</dd></div>
+        <div class="wide"><dt>현재가</dt><dd>@(q != null ? JournalFormat.Won(q.Price) + "원 (" + JournalFormat.PriceBasis(q.AsOf) + ")" : JournalFormat.None)</dd></div>
+    </dl>
+
+    @if (pending)
+    {
+        <div class="jr-rec-acts">
+            <form method="post" asp-action="RecommendAccept" class="jr-inline-form">
+                <input type="hidden" name="file" value="@item.File" />
+                <input type="hidden" name="code" value="@w.StockCode" />
+                <button type="submit" class="jr-btn">관찰 시작</button>
+            </form>
+            <details class="jr-watch-drop">
+                <summary class="jr-btn jr-btn-soft">보류</summary>
+                <form method="post" asp-action="RecommendHold" class="jr-inline-form">
+                    <input type="hidden" name="file" value="@item.File" />
+                    <input type="hidden" name="code" value="@w.StockCode" />
+                    <label class="visually-hidden" for="@formId">보류 사유</label>
+                    <input id="@formId" name="reason" class="jr-input" maxlength="200" required placeholder="보류 사유 (예: 업종 쏠림, 조건 불충분)" />
+                    <button type="submit" class="jr-btn">보류하기</button>
+                </form>
+            </details>
+        </div>
+    }
+</article>

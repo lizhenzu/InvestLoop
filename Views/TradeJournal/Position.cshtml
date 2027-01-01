@@ -1,0 +1,434 @@
+@model MyAsset.Models.PositionDetailViewModel
+@using MyAsset.Models
+@using MyAsset.Services.Journal
+@{
+    var p = Model.Position;
+    var r = Model.Row;
+    var seg = Model.Segment;
+    ViewData["Title"] = p.StockName + " 포지션";
+    Layout = "_Layout_Journal";
+
+    string PlanLabel(string s) => s == Position.PlanConfirmed ? "확인" : s == Position.PlanDraft ? "초안" : "없음";
+    string FieldLabel(string f) => f switch
+    {
+        nameof(Position.Thesis) => "투자 논리",
+        nameof(Position.LynchType) => "린치 유형",
+        nameof(Position.Score) => "25점 점수",
+        nameof(Position.StopPrice) => "손절가",
+        nameof(Position.TargetPrice) => "목표가",
+        nameof(Position.MaxWeightPct) => "최대 비중",
+        nameof(Position.AddCondition) => "추가 매수 조건",
+        nameof(Position.PlanStatus) => "계획 상태",
+        _ => f,
+    };
+    string Val(string field, string? v)
+    {
+        if (string.IsNullOrEmpty(v)) return "(없음)";
+        if (field is nameof(Position.StopPrice) or nameof(Position.TargetPrice) or WatchlistRules.FieldDeviation && decimal.TryParse(v, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var d))
+            return d.ToString("N0") + "원";
+        if (field == nameof(Position.MaxWeightPct)) return v + "%";
+        return v;
+    }
+    string Text(string? v) => string.IsNullOrWhiteSpace(v) ? JournalFormat.None : v;
+
+    // 가격 위치 막대: 손절가 · 평균단가 · 현재가 · 목표가를 한 줄에
+    var marks = new List<(string Key, string Label, decimal Value)>();
+    if (p.StopPrice.HasValue) marks.Add(("stop", "손절가", p.StopPrice.Value));
+    if (r != null && r.AvgPrice > 0) marks.Add(("avg", "평균단가", r.AvgPrice));
+    if (r?.Quote != null) marks.Add(("now", "현재가", r.Quote.Price));
+    if (p.TargetPrice.HasValue) marks.Add(("target", "목표가", p.TargetPrice.Value));
+    decimal lo = marks.Count > 0 ? marks.Min(m => m.Value) : 0, hi = marks.Count > 0 ? marks.Max(m => m.Value) : 0;
+    decimal pad = Math.Max((hi - lo) * 0.08m, hi * 0.01m);
+    lo -= pad; hi += pad;
+    string At(decimal v) => (hi > lo ? (v - lo) / (hi - lo) * 100m : 50m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    bool belowStop = r?.ToStopPct <= 0;
+}
+
+<a class="sb-back" asp-action="Positions" asp-route-tab="@(Model.IsOpen ? PositionListViewModel.TabOpen : PositionListViewModel.TabClosed)">← 포지션 목록</a>
+
+<div class="jr-head">
+    <div>
+        <h1>@p.StockName <small class="jr-sub">@p.StockCode</small></h1>
+        <p>
+            @(Model.IsOpen ? "보유 중" : "정리됨") · @(p.OpenedAt.ToString("yyyy-MM-dd") + " 시작" + (p.ClosedAt.HasValue ? " · " + p.ClosedAt.Value.ToString("yyyy-MM-dd") + " 정리" : ""))
+            @if (p.HasShortage)
+            {
+                <span class="jr-tag">기록 부족</span>
+            }
+            @if (p.IsLegacy)
+            {
+                <span class="jr-tag">개편 이전</span>
+            }
+        </p>
+    </div>
+</div>
+
+@if (seg?.BoundaryConflict == true)
+{
+    <div class="jr-note jr-note-warn" role="alert">포지션 경계 확인 필요 — 이 포지션에 묶인 체결이 다른 포지션과 겹쳐요. 체결 날짜·수량을 확인해 주세요.</div>
+}
+@if (Model.Message != null)
+{
+    <div class="jr-note" role="status">@Model.Message</div>
+}
+
+@if (Model.Watch is { } wl)
+{
+    var firstT = wl.Tranches.OrderBy(t => t.Seq).FirstOrDefault();
+    <div class="jr-watch-origin">
+        <span class="jr-badge info">관찰 목록</span>
+        관찰 목록에서 온 포지션 · 점수 @wl.Score
+        @if (firstT != null && wl.FirstBuyPrice.HasValue)
+        {
+            <span>· 1차 계획 @JournalFormat.Won(firstT.Price) → @JournalFormat.Won(wl.FirstBuyPrice) <b class="@(wl.DeviationPct > 0 ? "jr-risk-tx" : "")">(@JournalFormat.SignedPct(wl.DeviationPct))</b></span>
+        }
+        <a asp-action="Watchlist">관찰 목록 보기 →</a>
+    </div>
+}
+
+<div class="jr-detail">
+    @* 1. 계획 카드 *@
+    <section class="jr-card jr-plan-card @(Model.IsDraft ? "draft" : "")" aria-labelledby="jr-plan-h">
+        <h2 id="jr-plan-h">
+            계획 <span class="jr-plan @(Model.IsDraft ? "draft" : p.PlanStatus == Position.PlanConfirmed ? "ok" : "")">@PlanLabel(p.PlanStatus)</span>
+            @if (p.PlanConfirmedAt.HasValue)
+            {
+                <small class="jr-sub">@p.PlanConfirmedAt.Value.ToString("yyyy-MM-dd") 확인</small>
+            }
+        </h2>
+        @if (Model.IsDraft)
+        {
+            <p class="jr-draft-note">자동으로 넣은 초안이에요 (손절가 = 평균단가 −10%, 최대 비중 20%). 맞는지 보고 고치거나 [확인했음]을 눌러 주세요.</p>
+        }
+        @if (Model.IsOpen && string.IsNullOrWhiteSpace(p.Thesis))
+        {
+            <p class="jr-thesis-empty">왜 들고 있는지 한 문장이라도 적어 주세요.</p>
+        }
+
+        <dl class="jr-plan-dl">
+            <div class="wide"><dt>투자 논리</dt><dd>@Text(p.Thesis)</dd></div>
+            <div><dt>린치 유형</dt><dd>@Text(p.LynchType)</dd></div>
+            <div><dt>25점 점수</dt><dd>@(p.Score?.ToString() ?? JournalFormat.None)</dd></div>
+            <div><dt>손절가</dt><dd>@JournalFormat.Won(p.StopPrice)</dd></div>
+            <div><dt>목표가</dt><dd>@JournalFormat.Won(p.TargetPrice)</dd></div>
+            <div><dt>최대 비중</dt><dd>@(p.MaxWeightPct.HasValue ? p.MaxWeightPct.Value.ToString("0.##") + "%" : JournalFormat.None)</dd></div>
+            <div class="wide"><dt>추가 매수 조건</dt><dd>@Text(p.AddCondition)</dd></div>
+        </dl>
+
+        @if (Model.IsOpen)
+        {
+            <div class="jr-plan-acts">
+                @if (Model.IsDraft)
+                {
+                    <form method="post" asp-action="ConfirmPlan" asp-route-id="@p.Id" class="jr-inline-form">
+                        <button type="submit" class="jr-btn">확인했음</button>
+                    </form>
+                }
+                <details class="jr-plan-edit" open="@(Model.Errors.Count > 0)">
+                    <summary class="jr-btn jr-btn-soft">수정</summary>
+                    @if (Model.Errors.Count > 0)
+                    {
+                        <ul class="jr-errors" role="alert">
+                            @foreach (var e in Model.Errors)
+                            {
+                                <li>@e</li>
+                            }
+                        </ul>
+                    }
+                    <partial name="_PlanForm" model="Model" />
+                </details>
+            </div>
+        }
+        else
+        {
+            <p class="jr-empty">정리된 포지션은 계획을 고칠 수 없어요.</p>
+        }
+    </section>
+
+    @* 2. 현재 상태 *@
+    <section class="jr-card" aria-labelledby="jr-state-h">
+        <h2 id="jr-state-h">@(Model.IsOpen ? "현재 상태" : "결과")</h2>
+        <dl class="jr-acct">
+            @if (r != null)
+            {
+                <div><dt>보유수량</dt><dd>@r.Qty.ToString("N0")주</dd></div>
+                <div><dt>평균단가</dt><dd>@JournalFormat.Won(r.AvgPrice)원</dd></div>
+                <div><dt>현재가</dt><dd>@JournalFormat.Won(r.Quote?.Price)원 <small class="jr-muted">@JournalFormat.Date(r.Quote?.AsOf)@(r.Quote?.Source == PortfolioCalculator.SourceFill ? " 체결" : "")</small>@if (r.PriceStale) { <small class="jr-stale">가격 오래됨</small> }</dd></div>
+                <div><dt>평가손익</dt><dd class="@JournalFormat.Tone(r.UnrealizedPct)">@JournalFormat.SignedWon(r.Quote == null ? null : (r.Quote.Price - r.AvgPrice) * r.Qty)원 (@JournalFormat.SignedPct(r.UnrealizedPct))</dd></div>
+                <div><dt>비중 / 최대 비중</dt><dd class="@(r.WeightPct > p.MaxWeightPct ? "jr-risk-tx" : "")">@JournalFormat.Pct(r.WeightPct) / @(p.MaxWeightPct.HasValue ? p.MaxWeightPct.Value.ToString("0.##") + "%" : JournalFormat.None)</dd></div>
+                <div><dt>손절가 대비</dt><dd class="@(belowStop ? "jr-risk-tx" : "")">@JournalFormat.SignedPct(r.ToStopPct)@(belowStop ? " (손절가 아래)" : "")</dd></div>
+                <div><dt>보유일</dt><dd>@(r.DaysHeld)일</dd></div>
+            }
+            else if (seg != null)
+            {
+                decimal? ret = seg.SoldCost > 0 ? seg.Realized / seg.SoldCost * 100 : null;
+                <div><dt>보유 기간</dt><dd>@(((p.ClosedAt ?? p.OpenedAt) - p.OpenedAt).Days)일</dd></div>
+                <div><dt>실현손익</dt><dd class="@JournalFormat.Tone(seg.Realized)">@JournalFormat.SignedWon(seg.Realized)원</dd></div>
+                <div><dt>수익률</dt><dd class="@JournalFormat.Tone(ret)">@JournalFormat.SignedPct(ret)</dd></div>
+                <div><dt>판 수량의 매수 원가</dt><dd>@JournalFormat.Won(seg.SoldCost)원</dd></div>
+            }
+            else
+            {
+                <div><dt>체결</dt><dd>연결된 체결이 없어요</dd></div>
+            }
+        </dl>
+
+        @* 3. 가격 위치 막대 *@
+        @if (Model.IsOpen && marks.Count >= 2)
+        {
+            <div class="jr-pricebar" aria-label="가격 위치">
+                <div class="jr-pricebar-track">
+                    @if (p.StopPrice.HasValue)
+                    {
+                        <span class="jr-pricebar-zone" style="width: @At(p.StopPrice.Value)"></span>
+                    }
+                    @for (int n = 0; n < marks.Count; n++)
+                    {
+                        var m = marks.OrderBy(x => x.Value).ElementAt(n);
+                        <span class="jr-pm @m.Key @(n % 2 == 0 ? "up" : "down")" style="left: @At(m.Value)">
+                            <i></i><b>@m.Label<br />@m.Value.ToString("N0")</b>
+                        </span>
+                    }
+                </div>
+            </div>
+        }
+    </section>
+</div>
+
+@* 가격 알림: 알림 가격 ± 범위 안에 현재가가 오면 홈 "오늘 할 일"에 나온다 (종목코드에 걸림) *@
+@{
+    var ap = Model.AlertPrice;
+    var activeAlerts = Model.Alerts.Count(a => a.IsActive);
+}
+<section class="jr-card pa-card" aria-labelledby="jr-alert-h">
+    <h2 id="jr-alert-h">가격 알림 <span class="jr-count plain">@activeAlerts</span> <small class="jr-sub">알림 가격 근처에 오면 홈 오늘 할 일에 나와요</small></h2>
+    <p class="pa-now">
+        @if (ap is { Price: > 0 })
+        {
+            <text>판정에 쓰는 현재가 <b>@JournalFormat.Won(ap.Price)원</b> <small class="jr-muted">@(ap.PricedAt.ToString("yyyy-MM-dd HH:mm")) 가격</small></text>
+        }
+        else
+        {
+            <text>아직 받아 온 현재가가 없어요. [보유·관찰 현재가 갱신]을 누르면 받아와요.</text>
+        }
+    </p>
+
+    @if (Model.Alerts.Count == 0)
+    {
+        <p class="jr-empty">걸어 둔 알림이 없어요. 아래에서 알림 가격을 적어 주세요.</p>
+    }
+    else
+    {
+        <ul class="pa-list">
+            @foreach (var a in Model.Alerts)
+            {
+                bool near = a.IsActive && PriceAlert.IsNear(a.AlertPrice, a.BandPct, ap?.Price);
+                var gap = PriceAlert.GapPct(a.AlertPrice, ap?.Price);
+                <li class="pa-row @(near ? "near" : "") @(a.IsActive ? "" : "off")">
+                    <div class="pa-main">
+                        <b>@JournalFormat.Won(a.AlertPrice)원</b>
+                        <small class="jr-muted">±@(a.BandPct.ToString("0.##"))% (@JournalFormat.Won(Math.Floor(a.AlertPrice * (1 - a.BandPct / 100)))~@JournalFormat.Won(Math.Ceiling(a.AlertPrice * (1 + a.BandPct / 100)))원)</small>
+                        @if (near)
+                        {
+                            <span class="jr-badge info">근처</span>
+                        }
+                        @if (!a.IsActive)
+                        {
+                            <span class="jr-tag">꺼짐</span>
+                        }
+                        <p class="pa-sub">
+                            @(gap is decimal g ? (g == 0 ? "현재가 = 알림 가격" : g > 0 ? $"현재가가 {g:0.0}% 위" : $"현재가가 {-g:0.0}% 아래") : "현재가 없음")
+                            @if (!string.IsNullOrWhiteSpace(a.Memo))
+                            {
+                                <text> · @a.Memo</text>
+                            }
+                            <text> · @(a.CreatedAt.ToString("yy-MM-dd")) 설정</text>
+                        </p>
+                    </div>
+                    <div class="pa-acts">
+                        <form method="post" asp-action="AlertToggle" class="jr-inline-form">
+                            <input type="hidden" name="id" value="@a.Id" />
+                            <input type="hidden" name="positionId" value="@p.Id" />
+                            <button type="submit" class="jr-btn jr-btn-soft jr-btn-sm">@(a.IsActive ? "끄기" : "켜기")</button>
+                        </form>
+                        <form method="post" asp-action="AlertRemove" class="jr-inline-form" onsubmit="return confirm('알림 @(a.AlertPrice.ToString("N0"))원을 지울까요?');">
+                            <input type="hidden" name="id" value="@a.Id" />
+                            <input type="hidden" name="positionId" value="@p.Id" />
+                            <button type="submit" class="jr-btn jr-btn-ghost jr-btn-sm">삭제</button>
+                        </form>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (Model.IsOpen)
+    {
+        <form method="post" asp-action="AlertAdd" class="pa-form">
+            <input type="hidden" name="positionId" value="@p.Id" />
+            <label class="pa-field">
+                <span>알림 가격(원)</span>
+                <input type="number" name="alertPrice" class="jr-input" min="1" step="1" inputmode="numeric" required
+                       placeholder="@(ap is { Price: > 0 } ? ap.Price.ToString("0") : "예: 70000")" />
+            </label>
+            <label class="pa-field small">
+                <span>범위 ±%</span>
+                <input type="number" name="bandPct" class="jr-input" min="0.1" max="@PriceAlert.MaxBandPct.ToString("0")" step="0.1" value="@PriceAlert.DefaultBandPct.ToString("0")" />
+            </label>
+            <label class="pa-field wide">
+                <span>메모 (선택)</span>
+                <input type="text" name="memo" class="jr-input" maxlength="@PriceAlert.MemoMax" placeholder="예: 여기 오면 절반 매도 검토" />
+            </label>
+            <button type="submit" class="jr-btn">알림 걸기</button>
+        </form>
+        @if (r != null && r.AvgPrice > 0)
+        {
+            <p class="pa-quick">빠른 입력:
+                @foreach (var (label, val) in new[] { ("평균단가", r.AvgPrice), ("평균 +10%", r.AvgPrice * 1.1m), ("평균 −5%", r.AvgPrice * 0.95m) }
+                    .Concat(p.TargetPrice.HasValue ? new[] { ("목표가", p.TargetPrice.Value) } : Array.Empty<(string, decimal)>()))
+                {
+                    <button type="button" class="pa-chip" data-price="@Math.Floor(val).ToString("0")">@label @JournalFormat.Won(Math.Floor(val))</button>
+                }
+            </p>
+        }
+    }
+    else
+    {
+        <p class="jr-empty">정리된 포지션이에요. 다시 사면 같은 종목의 알림이 그대로 이어져요.</p>
+    }
+
+</section>
+<style>
+    .pa-now { margin: 4px 0 10px; font-size: 13.5px; }
+    .pa-list { list-style: none; margin: 0 0 12px; padding: 0; }
+    .pa-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-top: 1px solid var(--sb-line, #E3EAE8); }
+    .pa-row.near { background: #EEF7F5; box-shadow: inset 3px 0 0 #1D9E75; }
+    .pa-row.off { opacity: .6; }
+    .pa-main { min-width: 0; flex: 1 1 260px; }
+    .pa-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--sb-dim, #56665F); }
+    .pa-acts { display: flex; gap: 6px; }
+    .pa-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding-top: 10px; border-top: 1px solid var(--sb-line, #E3EAE8); }
+    .pa-field { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--sb-dim, #56665F); flex: 1 1 140px; margin: 0; }
+    .pa-field.small { flex: 0 1 90px; }
+    .pa-field.wide { flex: 2 1 220px; }
+    .pa-quick { margin: 8px 0 0; font-size: 12.5px; color: var(--sb-dim, #56665F); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pa-chip { border: 1px solid #B9D6D1; background: #fff; color: #0F6E56; border-radius: 14px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; }
+    .pa-chip:hover { background: #EEF7F5; }
+    .pa-chip.on { background: #EEF7F5; border-color: #0F6E56; font-weight: 700; }
+    .pa-hide { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--sb-line, #E3EAE8); }
+    .pa-hide-hd { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+    .pa-hide-state { font-size: 12.5px; color: var(--sb-dim, #56665F); }
+    .pa-hide-state.on { color: #854F0B; font-weight: 700; }
+    .pa-hide-days { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pa-hide-days .pa-chip { min-width: 52px; min-height: 34px; }
+    .pa-hide-tip { margin: 8px 0 0; font-size: 12px; color: var(--sb-dim, #56665F); }
+    @@media (max-width: 560px) {
+        .pa-acts { width: 100%; }
+        .pa-acts .jr-inline-form { flex: 1 1 0; }
+        .pa-acts .jr-btn { width: 100%; justify-content: center; }
+        .pa-form .jr-btn { width: 100%; justify-content: center; }
+        .pa-field, .pa-field.small, .pa-field.wide { flex: 1 1 100%; }
+    }
+</style>
+
+
+@* 4. 체결 묶음 *@
+<section class="jr-card" aria-labelledby="jr-fills-h">
+    <h2 id="jr-fills-h">체결 <span class="jr-count plain">@Model.Groups.Sum(g => g.Count)</span> <small class="jr-sub">같은 날·같은 방향 체결은 한 줄로 묶었어요</small></h2>
+    @if (Model.Groups.Count == 0)
+    {
+        <p class="jr-empty">체결이 없어요.</p>
+    }
+    <ul class="jr-groups">
+        @foreach (var g in Model.Groups.AsEnumerable().Reverse())
+        {
+            var last = g.Fills[^1];
+            Model.Steps.TryGetValue(last.Id, out var lastStep);
+            decimal realized = g.Fills.Sum(f => Model.Steps.TryGetValue(f.Id, out var s) ? s.Realized ?? 0 : 0);
+            <li>
+                <details>
+                    <summary>
+                        <span class="jr-gdate">@g.Date.ToString("yy.MM.dd")</span>
+                        <span class="jr-badge @(g.IsBuy ? "buy" : "sell")">@(g.IsBuy ? "매수" : "매도")</span>
+                        <span class="jr-gqty">@(g.Qty.ToString("N0"))주 × @(g.AvgPrice.ToString("N0") + "원" + (g.Count > 1 ? $" ({g.Count}건)" : ""))</span>
+                        <span class="jr-gafter">
+                            @if (!g.IsBuy && realized != 0)
+                            {
+                                <b class="@JournalFormat.Tone(realized)">@JournalFormat.SignedWon(realized)</b>
+                            }
+                            @if (lastStep != null)
+                            {
+                                <small>→ @lastStep.HoldAfter.ToString("N0")주 · 평균 @lastStep.AvgAfter.ToString("N0")</small>
+                            }
+                        </span>
+                    </summary>
+                    <div class="jr-table-wrap">
+                    <table class="jr-table jr-fills">
+                        <thead><tr><th class="l">체결</th><th>수량</th><th>단가</th><th>실현손익</th><th>뒤 보유</th><th>뒤 평균단가</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var f in g.Fills)
+                            {
+                                Model.Steps.TryGetValue(f.Id, out var s);
+                                <tr>
+                                    <td class="l">#@f.Id</td>
+                                    <td>@f.Quantity.ToString("N0")</td>
+                                    <td>@f.UnitPrice.ToString("N0")</td>
+                                    <td class="@JournalFormat.Tone(s?.Realized)">@(s?.Realized is decimal rz ? JournalFormat.SignedWon(rz) : "")@(s?.Shortage > 0 ? $" (부족 {s.Shortage}주)" : "")</td>
+                                    <td>@(s?.HoldAfter.ToString("N0"))</td>
+                                    <td>@(s?.AvgAfter.ToString("N0"))</td>
+                                    <td><a asp-action="Edit" asp-route-id="@f.Id">수정</a></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    </div>
+                </details>
+            </li>
+        }
+    </ul>
+</section>
+
+@* 5. 계획 변경 이력 *@
+<section class="jr-card jr-clip" aria-labelledby="jr-hist-h">
+    <h2 id="jr-hist-h">계획 변경 이력 <span class="jr-count plain">@Model.Changes.Count</span></h2>
+    @if (Model.Changes.Count == 0)
+    {
+        <p class="jr-empty" style="padding: 0 16px 14px">아직 이력이 없어요.</p>
+    }
+    else
+    {
+        <div class="jr-table-wrap">
+            <table class="jr-table">
+                <thead><tr><th class="l">날짜</th><th class="l">항목</th><th class="l">이전 → 새 값</th><th class="l">메모</th></tr></thead>
+                <tbody>
+                    @foreach (var c in Model.Changes)
+                    {
+                        <tr class="@(c.IsStopLowered ? "jr-hist-lowered" : "")">
+                            <td class="l">@c.ChangedAt.ToString("yy.MM.dd HH:mm")</td>
+                            <td class="l">@FieldLabel(c.Field)@(c.IsStopLowered ? " 하향" : "")</td>
+                            <td class="l jr-wrap">@Val(c.Field, c.OldValue) → @Val(c.Field, c.NewValue)</td>
+                            <td class="l jr-wrap">@c.Note</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@* 6. 같은 종목의 다른 포지션 *@
+@if (Model.SameStock.Count > 0)
+{
+    <section class="jr-card" aria-labelledby="jr-same-h">
+        <h2 id="jr-same-h">같은 종목의 다른 포지션</h2>
+        <ul class="jr-list">
+            @foreach (var o in Model.SameStock)
+            {
+                <li>
+                    <a asp-action="Position" asp-route-id="@o.Id">@o.OpenedAt.ToString("yy.MM.dd") ~ @(o.ClosedAt?.ToString("yy.MM.dd") ?? "보유 중")</a>
+                    <span class="jr-muted">@(o.Status == Position.StatusOpen ? "보유" : "정리")</span>
+                </li>
+            }
+        </ul>
+    </section>
+}

@@ -1,0 +1,90 @@
+@model MyAsset.Models.PositionListViewModel
+@using MyAsset.Models
+@{
+    ViewData["Title"] = "포지션";
+    ViewData["PlanEmphasis"] = true;
+    Layout = "_Layout_Journal";
+    bool openTab = Model.Tab == PositionListViewModel.TabOpen;
+}
+
+<div class="jr-head">
+    <div>
+        <h1>포지션</h1>
+        <p>한 종목을 사서 다 팔 때까지가 포지션 하나예요. 종목을 누르면 계획과 체결을 볼 수 있어요.</p>
+    </div>
+</div>
+@if (openTab)
+{
+}
+
+<nav class="jr-tabs" aria-label="포지션 구분">
+    <a class="@(openTab ? "on" : "")" asp-action="Positions" asp-route-tab="@PositionListViewModel.TabOpen" aria-current="@(openTab ? "page" : null)">보유 중 <span>@Model.OpenCount</span></a>
+    <a class="@(!openTab ? "on" : "")" asp-action="Positions" asp-route-tab="@PositionListViewModel.TabClosed" aria-current="@(!openTab ? "page" : null)">정리됨 <span>@Model.ClosedCount</span></a>
+</nav>
+
+@if (openTab)
+{
+    var drafts = Model.Portfolio.Rows.Count(r => r.Position.PlanStatus == Position.PlanDraft);
+    <section class="jr-card jr-clip" aria-label="보유 중 포지션">
+        <h2>
+            보유 중 <span class="jr-count plain">@Model.OpenCount</span>
+            @if (drafts > 0)
+            {
+                <span class="jr-badge warn">초안 계획 @(drafts)개</span>
+            }
+        </h2>
+        <partial name="_JrHoldingTable" model="Model.Portfolio" />
+    </section>
+}
+else
+{
+    <section class="jr-card jr-clip" aria-label="정리된 포지션">
+        <h2>정리됨 <span class="jr-count plain">@Model.ClosedCount</span> <small class="jr-sub">최근 정리 순 · 수익률 = 실현손익 ÷ 판 수량의 매수 원가</small></h2>
+        <div class="jr-table-wrap">
+            <table class="jr-table">
+                <thead>
+                    <tr>
+                        <th class="l">종목</th>
+                        <th class="l">기간</th>
+                        <th>보유일</th>
+                        <th>수익률</th>
+                        <th>실현손익</th>
+                        <th class="l">표시</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.Closed)
+                    {
+                        var p = r.Position;
+                        string href = Url.Action("Position", new { id = p.Id })!;
+                        <tr class="jr-row-link" data-href="@href">
+                            <td class="l"><a href="@href">@p.StockName</a></td>
+                            <td class="l">@p.OpenedAt.ToString("yy.MM.dd") ~ @(p.ClosedAt?.ToString("yy.MM.dd"))</td>
+                            <td>@(r.DaysHeld)일</td>
+                            <td class="@JournalFormat.Tone(r.ReturnPct)">@JournalFormat.SignedPct(r.ReturnPct)</td>
+                            <td class="@JournalFormat.Tone(r.Segment?.Realized)">@JournalFormat.SignedWon(r.Segment?.Realized)</td>
+                            <td class="l">
+                                @if (p.HasShortage)
+                                {
+                                    <span class="jr-tag">기록 부족</span>
+                                }
+                                @if (p.IsLegacy)
+                                {
+                                    <span class="jr-tag">개편 이전</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <script>
+        document.querySelectorAll('tr.jr-row-link').forEach(function (tr) {
+            tr.addEventListener('click', function (e) {
+                if (e.target.closest('a, button')) return;
+                location.href = tr.dataset.href;
+            });
+        });
+    </script>
+}

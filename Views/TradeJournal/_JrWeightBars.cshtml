@@ -1,0 +1,30 @@
+@model MyAsset.Models.PortfolioViewModel
+@using MyAsset.Models
+@{
+    // 막대 눈금: 가장 큰 비중과 20% 한도선이 모두 들어가게
+    const decimal limit = 20m;
+    decimal maxWeight = Model.Rows.Select(r => r.WeightPct ?? 0).DefaultIfEmpty(0).Max();
+    decimal scale = Math.Max(30m, Math.Ceiling(maxWeight / 10m) * 10m);
+    string Pos(decimal v) => (Math.Min(v, scale) / scale * 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+}
+<div class="jr-bars" style="--jr-limit: @Pos(limit)">
+    @foreach (var r in Model.Rows)
+    {
+        bool over = r.WeightPct.HasValue && r.Position.MaxWeightPct.HasValue && r.WeightPct > r.Position.MaxWeightPct;
+        <div class="jr-bar-row">
+            <span class="jr-bar-name">@r.Position.StockName</span>
+            <span class="jr-bar-track">
+                <span class="jr-bar @(over ? "over" : "")" style="width: @Pos(r.WeightPct ?? 0)"></span>
+            </span>
+            <span class="jr-bar-val @(over ? "jr-risk-tx" : "")">@JournalFormat.Pct(r.WeightPct)</span>
+        </div>
+    }
+    @if (Model.Rows.Count(r => r.PriceStale) is int oldCount && oldCount > 0)
+    {
+        <p class="jr-risk-tx">가격이 오래된 종목 @(oldCount)개 — 비중이 실제와 다를 수 있어요</p>
+    }
+    <div class="jr-bar-legend">
+        <span class="jr-bar-limit-key"></span> 한도선 @limit.ToString("0")%
+        · 비중 기준: @(Model.Kpis.WeightBasis == MyAsset.Services.Journal.PortfolioCalculator.WeightBasisAccount ? "계좌 총액" : "주식 합계 (예수금 미입력)")
+    </div>
+</div>

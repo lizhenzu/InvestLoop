@@ -1,0 +1,5 @@
+@* [보유·관찰 현재가 갱신] 버튼 (보유 + 관찰 + 사고 싶은 가격이 있는 북마크). ViewData["ReturnTo"] 화면으로 돌아옴 *@
+<form method="post" asp-action="RefreshPrices" class="jr-inline-form" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = '가져오는 중…';">
+    <input type="hidden" name="returnTo" value="@ViewData["ReturnTo"]" />
+    <button type="submit" class="jr-btn" title="보유 종목, 관찰 종목, 사고 싶은 가격을 적은 북마크 종목의 현재가를 받아요">보유·관찰 현재가 갱신</button>
+</form>
