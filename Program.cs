@@ -62,7 +62,13 @@ MyAsset.Services.Auth.SiteAuth.UseSiteAuth(app);
 app.UseAuthorization();
 
 app.MapStaticAssets();
-app.MapGet("/health", () => Results.Text("db: " + dbStatus));
+// 값은 내보내지 않고 있음/없음만
+app.MapGet("/health", () => Results.Text(string.Join("\n",
+    "db: " + dbStatus,
+    "environment: " + app.Environment.EnvironmentName,
+    "production 설정 파일: " + (Directory.EnumerateFiles(app.Environment.ContentRootPath, "appsettings*.json")
+        .Any(f => Path.GetFileName(f).Equals("appsettings.Production.json", StringComparison.OrdinalIgnoreCase)) ? "있음" : "없음"),
+    "DefaultConnection: " + (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("DefaultConnection")) ? "없음" : "있음"))));
 
 app.MapControllerRoute(
     name: "default",
